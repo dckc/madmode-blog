@@ -12,3 +12,6 @@ session.*
 #   diigo bookmark 2023-03-24 22:02:56
 ,*
 .obsidian
+
+# Python bytecode caches
+__pycache__/
