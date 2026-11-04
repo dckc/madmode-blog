@@ -1,0 +1,43 @@
+# cloros1: Claude Code Discord bot, confined to the oros-bots workspace.
+# Attach: tmux -S /run/user/$UID/cloros1/tmux.sock attach   (detach: C-b d)
+
+[Unit]
+Description=cloros1 Claude Code Discord bot
+
+[Service]
+Type=forking
+WorkingDirectory=%h/oros-bots
+Environment=PATH=%h/.local/bin:%h/.nix-profile/bin:/nix/var/nix/profiles/default/bin:%h/.nvm/versions/node/v22.23.2/bin:/usr/local/bin:/usr/bin:/bin
+Environment=TERM=xterm-256color
+RuntimeDirectory=cloros1
+
+# The user manager has no network-online.target.
+ExecStartPre=/bin/sh -c 'until getent hosts gateway.discord.gg >/dev/null; do sleep 2; done'
+
+# bwrap, not ProtectHome= and friends: with kernel.apparmor_restrict_unprivileged_userns=1
+# the user manager cannot mount, and silently runs the service unconfined.
+#
+# Everything is read-only except the --bind paths. Hiding %t removes the systemd and
+# D-Bus sockets (systemd-run would escape), the ssh and gpg agents, and tmux itself;
+# hiding /tmp and .Xauthority removes X.
+ExecStart=/usr/bin/tmux -S %t/cloros1/tmux.sock new-session -d -s cloros1 \
+  /usr/bin/bwrap --die-with-parent \
+    --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs %t \
+    --bind %h/oros-bots %h/oros-bots \
+    --bind %h/.claude %h/.claude \
+    --bind %h/.claude.json %h/.claude.json \
+    --bind %h/.cache %h/.cache \
+    --tmpfs %h/.ssh --tmpfs %h/.gnupg --tmpfs %h/.docker --tmpfs %h/.kube \
+    --tmpfs %h/.config/gh --tmpfs %h/.config/.wrangler --tmpfs %h/.config/gcloud \
+    --tmpfs %h/majo-data/rclone --tmpfs %h/.local/share/keyrings \
+    --tmpfs %h/.mozilla --tmpfs %h/.config/google-chrome --tmpfs %h/.config/BraveSoftware \
+    --ro-bind /dev/null %h/.git-credentials --ro-bind /dev/null %h/.Xauthority \
+  claude -n cloros1 --permission-mode auto --channels plugin:discord@claude-plugins-official
+ExecStop=-/usr/bin/tmux -S %t/cloros1/tmux.sock kill-server
+
+# tmux exits 0 when claude exits, so on-failure would never fire.
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target
