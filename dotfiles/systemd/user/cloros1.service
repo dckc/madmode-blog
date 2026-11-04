@@ -11,6 +11,12 @@ Environment=PATH=%h/.local/bin:%h/.nix-profile/bin:/nix/var/nix/profiles/default
 Environment=TERM=xterm-256color
 RuntimeDirectory=cloros1
 
+# GH_TOKEN: a fine-grained token of the bot's own. ssh is hidden, so GitHub remotes use it over https.
+EnvironmentFile=-%h/.config/cloros1/env
+Environment=GIT_CONFIG_COUNT=1
+Environment=GIT_CONFIG_KEY_0=url.https://github.com/.insteadOf
+Environment=GIT_CONFIG_VALUE_0=git@github.com:
+
 # The user manager has no network-online.target.
 ExecStartPre=/bin/sh -c 'until getent hosts gateway.discord.gg >/dev/null; do sleep 2; done'
 
