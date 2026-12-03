@@ -1,0 +1,9 @@
+[Unit]
+Description=Retry ia-drop uploads hourly (after failures, or missed changes)
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=1h
+
+[Install]
+WantedBy=timers.target

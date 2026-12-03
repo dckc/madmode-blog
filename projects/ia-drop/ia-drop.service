@@ -1,0 +1,38 @@
+[Unit]
+Description=Upload photos dropped in ~/Pictures/ia-drop to archive.org
+
+# The uploader handles files dropped in from anywhere and talks to the
+# network, so it runs in a sandbox built up from nothing: the nix store,
+# DNS config, its folders, and the archive.org keys (read-only). No
+# $HOME, no D-Bus or other sockets under /run/user.
+#
+# bwrap, not ProtectHome= and friends: with
+# kernel.apparmor_restrict_unprivileged_userns=1 the user manager can't
+# mount, and silently runs the service unconfined; /usr/bin/bwrap has its
+# own AppArmor profile. (See cloros1.service in dotfiles.)
+#
+# Desktop notices pass out through a file in %t/ia-drop; ia-drop-notify
+# shows them from outside the sandbox.
+
+[Service]
+Type=oneshot
+RuntimeDirectory=ia-drop
+ExecStartPre=/usr/bin/mkdir -p %h/Pictures/ia-uploaded
+ExecStart=/usr/bin/bwrap --die-with-parent --new-session \
+  --unshare-all --share-net \
+  --ro-bind /nix/store /nix/store \
+  --ro-bind %S/nix/profiles/ia-drop /app \
+  --ro-bind /etc/resolv.conf /etc/resolv.conf \
+  --ro-bind /etc/hosts /etc/hosts \
+  --proc /proc --dev /dev --tmpfs /tmp \
+  --ro-bind %h/.config/internetarchive/ia.ini /config/ia.ini \
+  --bind %h/Pictures/ia-drop /drop \
+  --bind %h/Pictures/ia-uploaded /uploaded \
+  --bind %t/ia-drop /notices \
+  --clearenv --setenv HOME /tmp --setenv LC_ALL C.UTF-8 \
+  --setenv IA_CONFIG_FILE /config/ia.ini \
+  /app/bin/ia-drop /drop /uploaded /notices/new
+ExecStopPost=%S/nix/profiles/ia-drop/bin/ia-drop-notify %t/ia-drop/new
+# After a failed upload, stop watching: more requests won't help if
+# archive.org is refusing. Resume: systemctl --user start ia-drop.path
+ExecStopPost=/bin/sh -c '[ "$SERVICE_RESULT" = success ] || systemctl --user stop ia-drop.path'

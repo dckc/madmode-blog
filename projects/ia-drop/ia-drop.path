@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch ~/Pictures/ia-drop for photos to upload
+
+[Path]
+PathChanged=%h/Pictures/ia-drop
+MakeDirectory=yes
+
+[Install]
+WantedBy=default.target
