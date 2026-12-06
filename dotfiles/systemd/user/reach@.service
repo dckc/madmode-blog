@@ -1,0 +1,7 @@
+[Unit]
+Description=can we reach %i over the tailnet? (healthchecks.io)
+
+[Service]
+Type=oneshot
+LoadCredentialEncrypted=reach-%i
+ExecStart=%h/.local/bin/reach-check %i
