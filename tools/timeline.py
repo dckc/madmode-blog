@@ -6,7 +6,25 @@ The facts come from the h-resume; timeline.json says only how to draw them.
 Usage: python timeline.py [--simple] timeline.json resume.html > timeline.svg
 
 --simple draws only the employer and school bars, named, over the axis.
-Logo paths in timeline.json are relative to timeline.json.
+
+timeline.json keys:
+
+- start, end: the years the axis spans
+- now: YYYY-MM where ongoing bars end
+- orgs: by organization name, as in the h-resume's h-card:
+  - short: the name to show
+  - title: the job title to show, in place of the h-resume's
+  - color; logo: an SVG file, relative to timeline.json
+  - hide: leave the experience out
+  - below: draw the experience as a role under the axis, not a job above it
+  - above: draw education as a job above the axis
+  - late: put its roles in lanes after all the others
+  - titles: {title: {key: value}}, the keys above for one title at that org
+- lane_groups: [{match: [substring], label}]: roles whose labels contain
+  a match share one lane, labeled once, after the last bar
+- first: role labels that get the top lanes
+- omit: role and milestone labels to leave out
+- label_left: milestone labels to put left of the mark
 
 @see https://mnot.net/personal/resume/
 """
@@ -14,7 +32,7 @@ Logo paths in timeline.json are relative to timeline.json.
 import base64
 import json
 import re
-import posixpath
+from typing import NamedTuple
 from xml.sax.saxutils import escape
 
 from hresume import events
@@ -178,194 +196,256 @@ def role_span(x0, x1, label, flip, size=FONT):
     return (x0 - 4 - w, x1 + 4) if flip else (x0 - 4, x1 + 4 + w)
 
 
-def job_lanes(jobs):
-    """Lanes for job blocks: (x0, x1, fte) triples, in drawing order.
+class Bar(NamedTuple):
+    """A job block, with its leader line and label lines above it."""
+    x0: float
+    x1: float
+    top: float
+    color: str
+    tip: str
+    ongoing: bool
+    logo_svg: str | None
+    leader_y: float
+    lines: list  # (text, y, bold)
 
-    A part-time job (fte < 1) shares the lane of the job it overlaps,
-    drawn over the top fraction of that job's block.
 
-    >>> job_lanes([(0, 10, 1), (5, 15, 1), (6, 8, 0.4)])
-    [0, 1, 1]
+class Mark(NamedTuple):
+    """A milestone: a triangle under the axis and an italic label."""
+    x: float
+    y: float
+    label: str
+    flip: bool
+
+
+class RoleBar(NamedTuple):
+    """A role: a thin bar (a dot, if it has no length) and maybe a label."""
+    x0: float
+    x1: float
+    y: float
+    label: str | None
+    flip: bool
+
+
+class Chart(NamedTuple):
+    height: float
+    axis_y: float
+    ticks: list  # (x, year)
+    bars: list
+    marks: list
+    roles: list
+
+
+def place_jobs(jobs, x, now, simple):
+    """Bars for jobs above the axis, and the axis's y.
+
+    Labels sit above each block, left-aligned at its start; simple
+    leaves out the title line.
+
+    >>> x = lambda t: (t - 2000) * 10
+    >>> jobs = [{'org': 'Acme', 'title': 'Hacker', 'from': '2001',
+    ...          'to': '2005', 'color': '#123'}]
+    >>> bars, axis_y = place_jobs(jobs, x, 2009, False)
+    >>> [t for t, _, _ in bars[0].lines], axis_y
+    (['HACKER', 'Acme'], 64)
+    >>> bars, axis_y = place_jobs(jobs, x, 2009, True)
+    >>> [t for t, _, _ in bars[0].lines], axis_y
+    (['Acme'], 53)
     """
-    full = [(i, (x0, x1)) for i, (x0, x1, fte) in enumerate(jobs) if fte == 1]
-    lanes = dict(zip([i for i, _ in full], pack([sp for _, sp in full])))
-    for i, (x0, x1, fte) in enumerate(jobs):
-        if fte < 1:
-            hosts = [j for j, (h0, h1) in full if h0 <= x0 < h1]
-            lanes[i] = lanes[hosts[-1]] if hosts else 0
-    return [lanes[i] for i in range(len(jobs))]
+    spans = [(j, x(year(j['from'])), x(year(j['to']) if 'to' in j else now))
+             for j in jobs]
+    lines = [([] if simple else [(j['title'].upper(), False)]) + [(j['org'], True)]
+             for j in jobs]
+    label_lanes = pack([(x0, x0 + 4 + max(text_width(t) for t, _ in ls) + 6)
+                        for (_, x0, _), ls in zip(spans, lines)])
+    overlap = x(OVERLAP_YEARS) - x(0)  # drawn over the previous job's tail
+    block_lanes = pack([(x0 + overlap, x1) for _, x0, x1 in spans])
+    n_label, n_block = max(label_lanes) + 1, max(block_lanes) + 1
+    label_h = (2 - simple) * (FONT + 2)
+    axis_y = TOP + n_label * label_h + n_block * JOB_H + 8
+    bars = []
+    for (j, x0, x1), ls, bl, ll in zip(spans, lines, block_lanes, label_lanes):
+        ty = TOP + (n_label - 1 - ll) * label_h + FONT
+        bars.append(Bar(x0, x1, TOP + n_label * label_h + (n_block - 1 - bl) * JOB_H,
+                        j['color'], f"{j['title']}, {j['org']}", 'to' not in j,
+                        j.get('logo_svg'), ty - FONT,
+                        [(t, ty + i * (FONT + 2), b) for i, (t, b) in enumerate(ls)]))
+    return bars, axis_y
 
 
-def render(data, simple=False):
-    """SVG text for timeline data (see timeline.json).
+def role_lanes(spans, keys, late):
+    """Lane per role.
 
-    simple: just the employer and school bars, named, over the axis.
+    spans: (lo, hi) per role, label included; keys: its lane group
+    label, or its index if it has none; late: whether its group goes
+    below all the others. A group shares one lane.
 
-    >>> svg = render({'start': 2000, 'end': 2010, 'now': '2009',
-    ...   'jobs': [{'org': 'Acme', 'title': 'Hacker', 'from': '2001',
-    ...             'color': '#123456'}],
-    ...   'roles': [{'label': 'Chair', 'from': '2002', 'to': '2004'},
-    ...             {'label': 'BS', 'at': '2000-06'}]})
-    >>> svg.startswith('<svg') and 'Acme' in svg and 'HACKER' in svg
-    True
-    >>> svg = render({'start': 2000, 'end': 2010, 'now': '2009',
-    ...   'jobs': [{'org': 'Acme', 'title': 'Hacker', 'from': '2001',
-    ...             'color': '#123456'}],
-    ...   'roles': [{'label': 'Chair', 'from': '2002', 'to': '2004'}]},
-    ...   simple=True)
-    >>> 'Acme' in svg, 'HACKER' in svg, 'Chair' in svg
-    (True, False, False)
+    >>> role_lanes([(0, 50), (10, 20), (60, 70), (0, 5)],
+    ...            [0, 'g', 'g', 3], [False, False, False, True])
+    [0, 1, 1, 2]
     """
-    if simple:
-        data = dict(data, roles=[], milestones=[])
+    order = list(dict.fromkeys(keys))
+    is_late = {k: late[keys.index(k)] for k in order}
+
+    def pack_part(ks):
+        return pack_groups([[sp for sp, k2 in zip(spans, keys) if k2 == k]
+                            for k in ks])
+
+    early = [k for k in order if not is_late[k]]
+    behind = [k for k in order if is_late[k]]
+    early_lanes = pack_part(early)
+    floor = max(early_lanes, default=-1) + 1
+    lane_of = dict(zip(early + behind,
+                       early_lanes + [floor + n for n in pack_part(behind)]))
+    return [lane_of[k] for k in keys]
+
+
+def place_marks(milestones, x, label_left, top):
+    """Marks for milestones, packed into lanes below top; and their height."""
+    items = []
+    for m in milestones:
+        mx = x(year(m['at']))
+        flip = (m['label'] in label_left
+                or mx + 6 + text_width(m['label'], MARK_FONT) > WIDTH - MARGIN)
+        items.append((m['label'], mx, flip))
+    lanes = pack_dated([(role_span(mx, mx, label, flip, MARK_FONT), flip)
+                        for label, mx, flip in items])
+    marks = [Mark(mx, top + lane * MARK_H, label, flip)
+             for (label, mx, flip), lane in zip(items, lanes)]
+    return marks, (max(lanes) + 1) * MARK_H if lanes else 0
+
+
+def place_roles(roles, x, top):
+    """RoleBars for roles, in lanes below top; and their height.
+
+    A lane group is labeled once, after its last bar.
+    """
+    xs = [(x(year(r['from'])), x(year(r['to']))) for r in roles]
+    labels = [r.get('group', r['label']) for r in roles]
+    flip = [flips(x1, label) for (_, x1), label in zip(xs, labels)]
+    keys = [r.get('group', i) for i, r in enumerate(roles)]
+    last = {k: i for i, k in enumerate(keys)}
+    shown = [last[k] == i for i, k in enumerate(keys)]
+    spans = [role_span(x0, x1, label, f) if s else (x0 - 4, x1 + 4)
+             for (x0, x1), label, f, s in zip(xs, labels, flip, shown)]
+    lanes = role_lanes(spans, keys, [r.get('late', False) for r in roles])
+    bars = [RoleBar(x0, x1, top + lane * LANE_H, label if s else None, f)
+            for (x0, x1), label, f, lane, s in zip(xs, labels, flip, lanes, shown)]
+    return bars, (max(lanes) + 1) * LANE_H if lanes else 0
+
+
+def place(data, simple=False):
+    """Where everything goes, for timeline data from layout().
+
+    simple: just the job bars, named, over the axis.
+    """
     t0, t1 = data['start'], data['end']
-    now = year(data['now'])
 
     def x(t):
         return MARGIN + (t - t0) / (t1 - t0) * (WIDTH - 2 * MARGIN)
 
-    jobs = [(j, x(year(j['from'])), x(year(j['to']) if 'to' in j else now))
-            for j in data['jobs']]
-    # labels sit above each block, left-aligned at its start
-    label_spans = [(x0, x0 + 4 + max(0 if simple else text_width(j['title'].upper()),
-                                     text_width(j['org'])) + 6)
-                   for j, x0, _ in jobs]
-    overlap = x(t0 + OVERLAP_YEARS) - x(t0)  # drawn over the previous job's tail
-    block_lanes = job_lanes([(x0 + overlap, x1, j.get('fte', 1))
-                             for j, x0, x1 in jobs])
-    label_lanes = pack(label_spans)
-    n_label = max(label_lanes) + 1
-    n_block = max(block_lanes) + 1
-
-    label_h = (1 if simple else 2) * (FONT + 2)
-    axis_y = TOP + n_label * label_h + n_block * JOB_H + 8
-
-    roles = []
-    for r in data['roles']:
-        if 'at' in r:
-            x0 = x1 = x(year(r['at']))
-        else:
-            x0, x1 = x(year(r['from'])), x(year(r['to']))
-        roles.append((r, x0, x1, flips(x1, r['label'])))
-    # a lane group's bars share one lane and one label, after its last bar
-    keys = [r.get('group') or i for i, (r, *_) in enumerate(roles)]
-    order = list(dict.fromkeys(keys))
-    last = {k: i for i, k in enumerate(keys)}
-    shown = [last[k] == i if isinstance(k, str) else True
-             for i, k in enumerate(keys)]
-
-    def span(i):
-        r, x0, x1, flip = roles[i]
-        label = keys[i] if isinstance(keys[i], str) else r['label']
-        return (role_span(x0, x1, label, flip) if shown[i]
-                else (x0 - 4, x1 + 4))
-
-    def pack_part(ks):
-        return pack_groups([[span(i) for i, k2 in enumerate(keys) if k2 == k]
-                            for k in ks])
-
-    # late roles go below all the others
-    is_late = {k: roles[keys.index(k)][0].get('late', False) for k in order}
-    early = [k for k in order if not is_late[k]]
-    late = [k for k in order if is_late[k]]
-    early_lanes = pack_part(early)
-    floor = max(early_lanes, default=-1) + 1
-    group_lanes = early_lanes + [floor + n for n in pack_part(late)]
-    order = early + late
-    lane_of = dict(zip(order, group_lanes))
-    role_lanes = [lane_of[k] for k in keys]
-    marks = []
-    for m in data.get('milestones', []):
-        mx = x(year(m['at']))
-        w = text_width(m['label'], MARK_FONT)
-        left = m['label'] in data.get('label_left', [])
-        marks.append((m, mx, left or mx + 6 + w > WIDTH - MARGIN))
-    mark_lanes = pack_dated([(role_span(mx, mx, m['label'], flip, MARK_FONT),
-                              flip)
-                             for m, mx, flip in marks])
+    bars, axis_y = place_jobs(data['jobs'], x, year(data['now']), simple)
+    ticks = [(x(yr), yr) for yr in range(t0, t1 + 1, 2)]
+    if simple:
+        return Chart(axis_y + AXIS_LABEL_H, axis_y, ticks, bars, [], [])
     marks_y = axis_y + AXIS_LABEL_H + 2
-    n_mark = max(mark_lanes) + 1 if marks else 0
-    roles_y = marks_y + n_mark * MARK_H + 6
-    height = (roles_y + (max(role_lanes) + 1) * LANE_H + 4 if roles
-              else axis_y + AXIS_LABEL_H)
+    marks, marks_h = place_marks(data['milestones'], x,
+                                 data.get('label_left', []), marks_y)
+    roles_y = marks_y + marks_h + 6
+    roles, roles_h = place_roles(data['roles'], x, roles_y)
+    return Chart(roles_y + roles_h + 4, axis_y, ticks, bars, marks, roles)
 
-    out = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" '
-        f'height="{height:.0f}" viewBox="0 0 {WIDTH} {height:.0f}" '
-        f'font-family="Helvetica, Arial, sans-serif" font-size="{FONT}">',
-        '<style>.ink{fill:#222}.halo{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}'
-        '.rule{stroke:#222}.role{fill:#666}'
-        '@media (prefers-color-scheme: dark){.ink{fill:#ddd}'
-        '.rule{stroke:#ddd}.role{fill:#aaa}.halo{stroke:#0d1117}}</style>',
-        '<defs><linearGradient id="ongoing"><stop offset="0.7" '
-        'stop-color="#fff" stop-opacity="1"/><stop offset="1" '
-        'stop-color="#fff" stop-opacity="0"/></linearGradient>'
-        '<mask id="fade" maskContentUnits="objectBoundingBox">'
-        '<rect width="1" height="1" fill="url(#ongoing)"/></mask></defs>',
-    ]
 
+STYLE = (
+    '<style>.ink{fill:#222}.halo{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}'
+    '.rule{stroke:#222}.role{fill:#666}'
+    '@media (prefers-color-scheme: dark){.ink{fill:#ddd}'
+    '.rule{stroke:#ddd}.role{fill:#aaa}.halo{stroke:#0d1117}}</style>\n'
+    '<defs><linearGradient id="ongoing"><stop offset="0.7" '
+    'stop-color="#fff" stop-opacity="1"/><stop offset="1" '
+    'stop-color="#fff" stop-opacity="0"/></linearGradient>'
+    '<mask id="fade" maskContentUnits="objectBoundingBox">'
+    '<rect width="1" height="1" fill="url(#ongoing)"/></mask></defs>')
+
+
+def svg(chart):
+    """SVG text for a placed Chart."""
+    h, axis_y = chart.height, chart.axis_y
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" '
+           f'height="{h:.0f}" viewBox="0 0 {WIDTH} {h:.0f}" '
+           f'font-family="Helvetica, Arial, sans-serif" font-size="{FONT}">',
+           STYLE]
     leaders, labels = [], []
-    for (j, x0, x1), bl, ll in zip(jobs, block_lanes, label_lanes):
-        top = TOP + n_label * label_h + (n_block - 1 - bl) * JOB_H
-        fade = '' if 'to' in j else ' mask="url(#fade)"'
-        out.append(f'<rect x="{x0:.1f}" y="{top:.1f}" width="{x1 - x0 - 1:.1f}"'
-                   f' height="{(JOB_H - 2) * j.get("fte", 1):.1f}" fill="{j["color"]}"{fade}>'
-                   f'<title>{escape(j["title"])}, {escape(j["org"])}</title>'
-                   f'</rect>')
-        if 'logo_svg' in j:
-            out += badge(j['logo_svg'], x0, top, x1 - x0 - 1)
-        ty = TOP + (n_label - 1 - ll) * label_h + FONT
-        leaders.append(f'<line class="rule" x1="{x0 + 0.5:.1f}" y1="{ty - FONT:.1f}"'
-                       f' x2="{x0 + 0.5:.1f}" y2="{axis_y:.1f}" stroke-width="1"/>')
-        if not simple:
-            labels.append(f'<text class="ink halo" x="{x0 + 4:.1f}" y="{ty:.1f}">'
-                          f'{escape(j["title"].upper())}</text>')
-        org_y = ty if simple else ty + FONT + 2
-        labels.append(f'<text class="ink halo" x="{x0 + 4:.1f}" y="{org_y:.1f}"'
-                      f' font-weight="bold">{escape(j["org"])}</text>')
-
+    for b in chart.bars:
+        fade = ' mask="url(#fade)"' if b.ongoing else ''
+        out.append(f'<rect x="{b.x0:.1f}" y="{b.top:.1f}" width="{b.x1 - b.x0 - 1:.1f}"'
+                   f' height="{JOB_H - 2:.1f}" fill="{b.color}"{fade}>'
+                   f'<title>{escape(b.tip)}</title></rect>')
+        if b.logo_svg:
+            out += badge(b.logo_svg, b.x0, b.top, b.x1 - b.x0 - 1)
+        leaders.append(f'<line class="rule" x1="{b.x0 + 0.5:.1f}" y1="{b.leader_y:.1f}"'
+                       f' x2="{b.x0 + 0.5:.1f}" y2="{axis_y:.1f}" stroke-width="1"/>')
+        for text, y, bold in b.lines:
+            weight = ' font-weight="bold"' if bold else ''
+            labels.append(f'<text class="ink halo" x="{b.x0 + 4:.1f}" y="{y:.1f}"'
+                          f'{weight}>{escape(text)}</text>')
     out += leaders + labels
+
     out.append(f'<line class="rule" x1="{MARGIN}" y1="{axis_y:.1f}" '
                f'x2="{WIDTH - MARGIN}" y2="{axis_y:.1f}" stroke-width="1"/>')
-    for yr in range(t0, t1 + 1, 2):
-        xx = x(yr)
+    for xx, yr in chart.ticks:
         out.append(f'<line class="rule" x1="{xx:.1f}" y1="{axis_y:.1f}" '
                    f'x2="{xx:.1f}" y2="{axis_y + 4:.1f}"/>')
         out.append(f'<text class="ink" x="{xx:.1f}" y="{axis_y + 13:.1f}" '
                    f'text-anchor="middle" font-size="8">{yr}</text>')
 
-    for (m, mx, flip), lane in zip(marks, mark_lanes):
-        out.append(f'<line x1="{mx:.1f}" y1="{axis_y - 7:.1f}" x2="{mx:.1f}" '
+    for m in chart.marks:
+        out.append(f'<line x1="{m.x:.1f}" y1="{axis_y - 7:.1f}" x2="{m.x:.1f}" '
                    f'y2="{axis_y - 1:.1f}" stroke="#fff" stroke-width="1.5"/>')
-        y = marks_y + lane * MARK_H
-        out.append(f'<path class="ink" d="M{mx:.1f},{y:.1f} l3,6 h-6 z"/>')
-        tx, anchor = (mx - 5, ' text-anchor="end"') if flip else (mx + 5, '')
-        out.append(f'<text class="ink" x="{tx:.1f}" y="{y + 7:.1f}"{anchor} '
+        out.append(f'<path class="ink" d="M{m.x:.1f},{m.y:.1f} l3,6 h-6 z"/>')
+        tx, anchor = (m.x - 5, ' text-anchor="end"') if m.flip else (m.x + 5, '')
+        out.append(f'<text class="ink" x="{tx:.1f}" y="{m.y + 7:.1f}"{anchor} '
                    f'font-size="{MARK_FONT}" font-style="italic">'
-                   f'{escape(m["label"])}</text>')
+                   f'{escape(m.label)}</text>')
 
-    for (r, x0, x1, flip), lane, show in zip(roles, role_lanes, shown):
-        y = roles_y + lane * LANE_H
-        if x1 == x0:
-            out.append(f'<circle class="role" cx="{x0:.1f}" cy="{y + 4:.1f}" r="3"/>')
-            tx = x0 + 6
+    for r in chart.roles:
+        if r.x1 == r.x0:
+            out.append(f'<circle class="role" cx="{r.x0:.1f}" cy="{r.y + 4:.1f}" r="3"/>')
+            tx = r.x0 + 6
         else:
-            out.append(f'<rect class="role" x="{x0:.1f}" y="{y + 2:.1f}" '
-                       f'width="{x1 - x0:.1f}" height="5" rx="2"/>')
-            tx = x1 + 4
+            out.append(f'<rect class="role" x="{r.x0:.1f}" y="{r.y + 2:.1f}" '
+                       f'width="{r.x1 - r.x0:.1f}" height="5" rx="2"/>')
+            tx = r.x1 + 4
         anchor = ''
-        if flip:
-            tx, anchor = x0 - 4, ' text-anchor="end"'
-        if show:
-            out.append(f'<text class="ink" x="{tx:.1f}" y="{y + 8:.1f}"{anchor}>'
-                       f'{escape(r.get("group", r["label"]))}</text>')
+        if r.flip:
+            tx, anchor = r.x0 - 4, ' text-anchor="end"'
+        if r.label is not None:
+            out.append(f'<text class="ink" x="{tx:.1f}" y="{r.y + 8:.1f}"{anchor}>'
+                       f'{escape(r.label)}</text>')
 
     out.append('</svg>')
     return '\n'.join(out) + '\n'
 
 
+def render(data, simple=False):
+    """SVG text for timeline data from layout().
+
+    >>> data = {'start': 2000, 'end': 2010, 'now': '2009',
+    ...   'jobs': [{'org': 'Acme', 'title': 'Hacker', 'from': '2001',
+    ...             'color': '#123456'}],
+    ...   'roles': [{'label': 'Chair', 'from': '2002', 'to': '2004'}],
+    ...   'milestones': [{'label': 'RFC', 'at': '2003'}]}
+    >>> svg = render(data)
+    >>> [w in svg for w in ('<svg', 'Acme', 'HACKER', 'Chair', 'RFC')]
+    [True, True, True, True, True]
+    >>> svg = render(data, simple=True)
+    >>> [w in svg for w in ('Acme', 'HACKER', 'Chair', 'RFC')]
+    [True, False, False, False]
+    """
+    return svg(place(data, simple))
+
+
 def layout(evs, config):
-    """Jobs and roles for render(), from h-resume events and config.
+    """Jobs, roles, and milestones for render(), from h-resume events and config.
 
     >>> evs = [
     ...   {'kind': 'experience', 'name': 'Eng', 'org': 'Acme Corp',
@@ -405,9 +485,8 @@ def layout(evs, config):
             if ev['end'] != 'Present':
                 job['to'] = ev['end']
             job['color'] = cfg.get('color', '#888')
-            for k in ('fte', 'logo'):
-                if k in cfg:
-                    job[k] = cfg[k]
+            if 'logo' in cfg:
+                job['logo'] = cfg['logo']
             jobs.append(job)
             continue
         label = (ev['name'] if ev['kind'] == 'role'
@@ -438,21 +517,23 @@ def layout(evs, config):
                 milestones=sorted(milestones, key=by_start))
 
 
-def main(argv, read_text, stdout):
+def main(argv, cwd, stdout):
     simple = '--simple' in argv
-    config_path, resume_path = [a for a in argv[1:] if a != '--simple']
-    config = json.loads(read_text(config_path))
-    data = layout(events(read_text(resume_path)), config)
+    config_name, resume_name = [a for a in argv[1:] if a != '--simple']
+    config_path = cwd / config_name
+    config = json.loads(config_path.read_text(encoding='utf-8'))
+    data = layout(events((cwd / resume_name).read_text(encoding='utf-8')), config)
     for job in data['jobs']:
         if 'logo' in job:
-            job['logo_svg'] = read_text(posixpath.join(
-                posixpath.dirname(config_path), job['logo']))
+            job['logo_svg'] = (config_path.parent / job['logo']).read_text(encoding='utf-8')
     stdout.write(render(data, simple))
 
 
 if __name__ == '__main__':
-    import sys
+    def _script_io():
+        from pathlib import Path
+        from sys import argv, stdout
 
-    from pathlib import Path
+        return main(argv=list(argv), cwd=Path.cwd(), stdout=stdout)
 
-    main(sys.argv, lambda p: Path(p).read_text(encoding='utf-8'), sys.stdout)
+    raise SystemExit(_script_io())
