@@ -17,7 +17,7 @@ import shutil
 
 # see CONTRIBUTING re dependencies
 from argh import ArghParser, CommandError
-from flask import Flask, render_template, abort
+from flask import Flask, render_template, abort, send_from_directory
 from flask_frozen import Freezer
 from flask_flatpages import FlatPages
 from flaskext.markdown import Markdown
@@ -203,6 +203,28 @@ app.url_map.converters['month'] = MonthConverter
 
 ###############################################################################
 # Routes
+
+
+@app.route('/resume/')
+@app.route('/resume/index.html')
+def resume():
+    return send_from_directory('resume', 'index.html')
+
+
+RESUME_CHARTS = ['timeline', 'timeline-simple']
+
+
+@app.route('/resume/<string:name>.svg')
+def resume_chart(name):
+    if name not in RESUME_CHARTS:
+        abort(404)
+    return send_from_directory('resume', name + '.svg')
+
+
+@freezer.register_generator
+def resume_chart_urls():
+    for name in RESUME_CHARTS:
+        yield 'resume_chart', {'name': name}
 
 
 @app.route('/contact/')

@@ -3,9 +3,10 @@
 Jobs are blocks above a year axis; roles are thin bars below it.
 The facts come from the h-resume; timeline.json says only how to draw them.
 
-Usage: python timeline.py timeline.json resume.html > timeline.svg
+Usage: python timeline.py [--simple] timeline.json resume.html > timeline.svg
 
-Logo paths in timeline.json are relative to the working directory.
+--simple draws only the employer and school bars, named, over the axis.
+Logo paths in timeline.json are relative to timeline.json.
 
 @see https://mnot.net/personal/resume/
 """
@@ -13,6 +14,7 @@ Logo paths in timeline.json are relative to the working directory.
 import base64
 import json
 import re
+import posixpath
 from xml.sax.saxutils import escape
 
 from hresume import events
@@ -194,8 +196,10 @@ def job_lanes(jobs):
     return [lanes[i] for i in range(len(jobs))]
 
 
-def render(data):
+def render(data, simple=False):
     """SVG text for timeline data (see timeline.json).
+
+    simple: just the employer and school bars, named, over the axis.
 
     >>> svg = render({'start': 2000, 'end': 2010, 'now': '2009',
     ...   'jobs': [{'org': 'Acme', 'title': 'Hacker', 'from': '2001',
@@ -204,7 +208,16 @@ def render(data):
     ...             {'label': 'BS', 'at': '2000-06'}]})
     >>> svg.startswith('<svg') and 'Acme' in svg and 'HACKER' in svg
     True
+    >>> svg = render({'start': 2000, 'end': 2010, 'now': '2009',
+    ...   'jobs': [{'org': 'Acme', 'title': 'Hacker', 'from': '2001',
+    ...             'color': '#123456'}],
+    ...   'roles': [{'label': 'Chair', 'from': '2002', 'to': '2004'}]},
+    ...   simple=True)
+    >>> 'Acme' in svg, 'HACKER' in svg, 'Chair' in svg
+    (True, False, False)
     """
+    if simple:
+        data = dict(data, roles=[], milestones=[])
     t0, t1 = data['start'], data['end']
     now = year(data['now'])
 
@@ -214,7 +227,7 @@ def render(data):
     jobs = [(j, x(year(j['from'])), x(year(j['to']) if 'to' in j else now))
             for j in data['jobs']]
     # labels sit above each block, left-aligned at its start
-    label_spans = [(x0, x0 + 4 + max(text_width(j['title'].upper()),
+    label_spans = [(x0, x0 + 4 + max(0 if simple else text_width(j['title'].upper()),
                                      text_width(j['org'])) + 6)
                    for j, x0, _ in jobs]
     overlap = x(t0 + OVERLAP_YEARS) - x(t0)  # drawn over the previous job's tail
@@ -224,7 +237,7 @@ def render(data):
     n_label = max(label_lanes) + 1
     n_block = max(block_lanes) + 1
 
-    label_h = 2 * (FONT + 2)
+    label_h = (1 if simple else 2) * (FONT + 2)
     axis_y = TOP + n_label * label_h + n_block * JOB_H + 8
 
     roles = []
@@ -273,7 +286,8 @@ def render(data):
     marks_y = axis_y + AXIS_LABEL_H + 2
     n_mark = max(mark_lanes) + 1 if marks else 0
     roles_y = marks_y + n_mark * MARK_H + 6
-    height = roles_y + (max(role_lanes) + 1) * LANE_H + 4
+    height = (roles_y + (max(role_lanes) + 1) * LANE_H + 4 if roles
+              else axis_y + AXIS_LABEL_H)
 
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" '
@@ -303,10 +317,12 @@ def render(data):
         ty = TOP + (n_label - 1 - ll) * label_h + FONT
         leaders.append(f'<line class="rule" x1="{x0 + 0.5:.1f}" y1="{ty - FONT:.1f}"'
                        f' x2="{x0 + 0.5:.1f}" y2="{axis_y:.1f}" stroke-width="1"/>')
-        labels.append(f'<text class="ink halo" x="{x0 + 4:.1f}" y="{ty:.1f}">'
-                   f'{escape(j["title"].upper())}</text>')
-        labels.append(f'<text class="ink halo" x="{x0 + 4:.1f}" y="{ty + FONT + 2:.1f}"'
-                   f' font-weight="bold">{escape(j["org"])}</text>')
+        if not simple:
+            labels.append(f'<text class="ink halo" x="{x0 + 4:.1f}" y="{ty:.1f}">'
+                          f'{escape(j["title"].upper())}</text>')
+        org_y = ty if simple else ty + FONT + 2
+        labels.append(f'<text class="ink halo" x="{x0 + 4:.1f}" y="{org_y:.1f}"'
+                      f' font-weight="bold">{escape(j["org"])}</text>')
 
     out += leaders + labels
     out.append(f'<line class="rule" x1="{MARGIN}" y1="{axis_y:.1f}" '
@@ -423,13 +439,15 @@ def layout(evs, config):
 
 
 def main(argv, read_text, stdout):
-    config_path, resume_path = argv[1:3]
+    simple = '--simple' in argv
+    config_path, resume_path = [a for a in argv[1:] if a != '--simple']
     config = json.loads(read_text(config_path))
     data = layout(events(read_text(resume_path)), config)
     for job in data['jobs']:
         if 'logo' in job:
-            job['logo_svg'] = read_text(job['logo'])
-    stdout.write(render(data))
+            job['logo_svg'] = read_text(posixpath.join(
+                posixpath.dirname(config_path), job['logo']))
+    stdout.write(render(data, simple))
 
 
 if __name__ == '__main__':
