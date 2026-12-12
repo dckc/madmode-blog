@@ -1,0 +1,28 @@
+{
+  "start": 1986,
+  "end": 2027,
+  "now": "2026-12",
+  "lane_groups": [
+    {"match": ["HTML WG"], "label": "Chair, HTML WG"},
+    {"match": ["XML Activity", "XML Schema"], "label": "Lead, XML Activity; staff contact, XML Schema WG"}
+  ],
+  "label_left": ["GROUSE (JAMIA)"],
+  "omit": ["Semantic Web Coordination"],
+  "first": ["Technical Architecture Group", "Chair, HTML WG"],
+  "orgs": {
+    "University of Texas at Austin": {"short": "UT Austin", "above": true, "color": "#bf5700"},
+    "DataSystem Solutions": {"hide": true},
+    "Convex Computer Corporation": {"short": "Convex", "color": "#6e737b", "logo": "logos/convex.svg"},
+    "Dazel": {"color": "#a9adb4"},
+    "HAL Computer Systems": {"short": "HAL", "color": "#80858d"},
+    "W3C": {"short": "W3C at MIT", "color": "#005a9c", "logo": "logos/w3c.svg"},
+    "University of Kansas Medical Center": {"short": "KU Medical Center", "title": "Biomedical Informatics", "color": "#e8b400", "logo": "logos/kumc.svg"},
+    "RChain Cooperative": {"short": "RChain", "below": true},
+    "Agoric": {"color": "#bb2d40", "logo": "logos/agoric.svg", "titles": {"Contract Developer": {"below": true}}},
+    "Massachusetts Institute of Technology": {"short": "MIT", "hide": true},
+    "Applied Research Laboratories, UT Austin": {"below": true, "short": "ARL-UT", "title": "Research Assistant"},
+    "WebApps magazine, SIGS Publications": {"below": true, "late": true, "short": "WebApps magazine (SIGS)"},
+    "Science Commons": {"below": true, "late": true},
+    "MadMode": {"below": true, "late": true, "title": "Independent developer, web history expert"}
+  }
+}

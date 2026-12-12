@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Dan Connolly - Resume</title>
+    <style type="text/css">
+      /* after https://www.w3.org/People/Connolly/misc/vita */
+      body {
+        font-family: Georgia, serif;
+        max-width: 45em;
+        margin: 2em auto;
+        padding: 0 2.5em 1em;
+        border: 2pt gray solid;
+        color: black;
+        background-color: white;
+        line-height: 1.4;
+      }
+      a { text-decoration: none; }
+      h1 { color: gray; }
+      h2 {
+        margin-left: -1em;
+        font-family: sans-serif;
+        color: gray;
+        border-bottom: solid 1pt black;
+      }
+      h3 { margin-bottom: 0.2em; }
+      h3 .p-locality { font-weight: normal; font-size: 0.8em; color: gray; }
+      h3 .p-locality::before { content: " \2014  "; }
+      .dates { color: gray; margin-left: 0.5em; }
+      p { margin: 0.3em 0; }
+      h4 { margin: 0.6em 0 0.2em; }
+      div.p-experience.sub { margin-top: 0.6em; }
+      span.sub { font-weight: bold; }
+      ol.skills { list-style: none; padding: 0; margin: 0.3em 0; }
+      ol.skills li { display: inline; }
+      ol.skills li + li::before { content: " \25CF  "; color: gray; }
+      ol.skills.top { font-size: 1.2em; }
+      ul.bibliography li { margin-bottom: 0.4em; }
+      time { color: gray; }
+    </style>
+  </head>
+  <body class="h-resume">
+    <h1 class="p-name">Dan Connolly</h1>
+    <section>
+      <h2>Contact</h2>
+      <p class="p-contact h-card">
+        <a class="u-email" href="mailto:dckc@madmode.com">dckc@madmode.com</a> |
+        <a class="u-url" href="http://madmode.com/">madmode.com</a> |
+        LinkedIn: <a class="u-url" href="https://www.linkedin.com/in/connollydan">connollydan</a>
+      </p>
+    </section>
+
+        <section>
+          <h2>Summary</h2>
+          <p class="p-summary">
+            At Agoric, I use Hardened JavaScript to build agentic finance
+            systems that secure millions of dollars. The thread through my
+            work, from web standards at W3C to clinical research data networks,
+            is more cooperation with less vulnerability: open standards and open
+            source that let independent parties work together safely.
+          </p>
+        </section>
+
+        <section>
+          <h2>Skills</h2>
+          <!-- data-linkedin: the LinkedIn skills a combined one splits into,
+               so endorsements stay where they are -->
+          <ol class="skills top">
+            <li class="p-skill">Distributed Systems</li>
+            <li class="p-skill">Technical Leadership</li>
+            <li class="p-skill" data-linkedin="Open Source; Web Standards">Open Source &amp; Open Standards</li>
+          </ol>
+          <ol class="skills" start="4">
+            <li class="p-skill">Web Architecture</li>
+            <li class="p-skill">Capability Security</li>
+            <li class="p-skill">Biomedical Informatics</li>
+            <li class="p-skill">Knowledge Representation</li>
+          </ol>
+          <ol class="skills" start="8">
+            <li class="p-skill">Software Engineering</li>
+            <li class="p-skill">Formal Methods</li>
+            <li class="p-skill" data-linkedin="Python; JavaScript">Rapid Prototyping in Python &amp; JavaScript</li>
+          </ol>
+        </section>
+
+
+        <section>
+          <h2>Experience</h2>
+
+          <div class="p-experience h-event">
+            <h3 class="p-location h-card"><span class="p-name">Agoric</span><span class="p-locality">Kansas City Metropolitan Area</span></h3>
+            <span class="p-name">Software Engineer</span>
+            <span class="dates"><span class="dt-start" title="2021-01">January 2021</span> – <span class="dt-end" title="Present">Present</span></span>
+            <p>
+              Building Hardened JavaScript smart contracts behind
+              Agoric&#8217;s products, from Inter Protocol&#8217;s stablecoin
+              vaults to multi-chain orchestration in Fast USDC and Ymax, an
+              agentic yield platform that secures millions of dollars.
+            </p>
+            <!-- office hours: "Agoric Dev Office Hours", topics include
+                 "JavaScript Framework for Secure Distributed Computing"
+                 https://github.com/Agoric/agoric-sdk/wiki/Office-Hours -->
+            <p class="h-event">
+              Developer relations: write
+              <a href="https://docs.agoric.com/">developer documentation</a>,
+              and help
+              developers on Discord and in weekly
+              <a class="u-url" href="https://github.com/Agoric/agoric-sdk/wiki/Office-Hours"><span
+              class="p-name">office hours on secure distributed computing</span></a><span
+              class="dt-start" title="2018"></span><span class="dt-end"
+              title="Present"></span>, open to all, whether they&#8217;re getting
+              started with Agoric smart contracts or deep in a detail. Curate
+              <a href="https://github.com/dckc/awesome-ocap">awesome-ocap</a>
+              (400+ stars), an index of capability-based apps, libraries, and
+              operating systems.
+            </p>
+            <ul class="milestones">
+              <!-- early access announced 2026-02-18
+                   https://agoric.com/blog/product/ymax-early-access-is-live-deploy-once-yield-forever-no-babysitting-required
+                   https://www.bitget.com/news/detail/12560605205469 -->
+              <li class="h-event">
+                <span class="p-name">Ymax beta</span>:
+                <a class="u-url" href="https://agoric.com/blog/product/ymax-early-access-is-live-deploy-once-yield-forever-no-babysitting-required">Ymax Early Access is Live: Deploy Once, Yield Forever, No Babysitting Required</a>,
+                <span class="dt-start" title="2026-02">February 2026</span>
+              </li>
+              <!-- https://messari.io/report/ymax-orchestrated-onchain-capital -->
+              <li class="h-event">
+                <span class="p-name">Fast USDC</span>:
+                <a class="u-url" href="https://agoric.com/blog/announcements/fast-usdc-is-live-on-noble-express">Fast USDC is live on Noble Express</a>,
+                <span class="dt-start" title="2025-03">March 2025</span>
+              </li>
+              <!-- https://inter.trade/blog/one-year-of-vaults-anniversary-recap-of-june-community-call/ -->
+              <li class="h-event">
+                <span class="p-name">Inter Protocol Vaults</span>:
+                <a class="u-url" href="https://agoric.com/blog/announcements/mainnet-1b-a-leap-forward-for-the-agoric-javascript-platform">Mainnet-1B: A Leap Forward for the Agoric JavaScript Platform</a>,
+                <span class="dt-start" title="2023-06">June 2023</span>
+              </li>
+              <!-- agoric-sdk pismoA, released 2022-10-18 (release notes:
+                   Connolly, Warner); mainnet-1 launched 2022-10-27
+                   https://agoric.com/blog/announcements/agoric-composable-smart-contract-framework-reaches-mainnet-1-milestone/ -->
+              <li class="h-event">
+                <span class="p-name">JS Contracts</span>:
+                <a class="u-url" href="https://agoric.com/blog/announcements/agoric-composable-smart-contract-framework-reaches-mainnet-1-milestone/">Agoric&#8217;s Composable Smart Contract Framework Reaches Mainnet-1 Milestone</a>,
+                <span class="dt-start" title="2022-10">October 2022</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="p-experience h-event">
+            <h3 class="p-location h-card"><span class="p-name">University of Kansas Medical Center</span></h3>
+            <span class="p-name">Biomedical Informatics Software Engineer</span>
+            <span class="dates"><span class="dt-start" title="2010-07">July 2010</span> – <span class="dt-end" title="2021-01">January 2021</span></span>
+            <p>Writing software to support health research</p>
+            <p>
+              Lead development of an ETL process that runs for 40 hours
+              lights-out, extracting 1.5 billion facts from source systems
+              (hospital EHR, social security death index, etc.) and transforms
+              it into a data warehouse star schema for use with the i2b2 cohort
+              discovery tool.
+            </p>
+            <p>
+              Collaborated with researchers and IRB governance to support
+              ethically-driven data use for clinical improvement and
+              translational science.
+            </p>
+            <ul class="pubs">
+              <!-- Enhancing PCORnet Clinical Research Network data completeness
+                   by integrating multistate insurance claims, JAMIA,
+                   2021-12-13 (published after leaving KUMC) -->
+              <li class="h-event">
+                <span class="p-name">GROUSE (JAMIA)</span>:
+                <a class="u-url" href="https://doi.org/10.1093/jamia/ocab269">Enhancing PCORnet Clinical Research Network data completeness by integrating multistate insurance claims with electronic health records</a>,
+                <span class="dt-start" title="2021-12">December 2021</span>
+              </li>
+              <!-- https://pubmed.ncbi.nlm.nih.gov/24778202/ -->
+              <li class="h-event">
+                <span class="p-name">GPC Network (JAMIA)</span>:
+                <a class="u-url" href="https://doi.org/10.1136/amiajnl-2014-002756">The Greater Plains Collaborative: a PCORnet Clinical Research Data Network</a>,
+                <span class="dt-start" title="2014-07">July 2014</span>
+              </li>
+              <!-- https://pubmed.ncbi.nlm.nih.gov/22195209/ -->
+              <li class="h-event">
+                <span class="p-name">HERON flowsheets (AMIA)</span>:
+                <a class="u-url" href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3243191/">Expressing Observations from Electronic Medical Record Flowsheets in an i2b2 based Clinical Data Repository to Support Research and Quality Improvement</a>,
+                <span class="dt-start" title="2011">2011</span>
+              </li>
+            </ul>
+            <ul class="talks">
+            <li><time>2014-05</time>
+              <cite><a href="https://www.youtube.com/watch?v=9R9n7zpkauQ">Using
+              Python and Paver to Control a Large Medical Informatics ETL
+              Process</a></cite>, talk with Alex Bokov, PyData Silicon Valley,
+              Menlo Park</li>
+            <li><time>2012-06</time>
+              <cite><a href="http://biostat.mc.vanderbilt.edu/wiki/pub/Main/UseR-2012/141-Connolly.pdf">Integrating
+              R efficiently to allow secure, interactive analysis within a
+              clinical data warehouse</a></cite>, talk, useR! 2012,
+              Nashville</li>
+            </ul>
+          </div>
+
+          <div class="p-experience h-event">
+            <h3 class="p-location h-card"><span class="p-name">Massachusetts Institute of Technology</span></h3>
+            <span class="p-name">Research Scientist</span>
+            <span class="dates"><span class="dt-start" title="1995-03">March 1995</span> – <span class="dt-end" title="2010-06">June 2010</span></span>
+            <h4 class="h-event"><span class="p-name">CSAIL <abbr title="Decentralized Information Group">DIG</abbr></span>
+              <span class="dates"><span class="dt-start" title="2004">2004</span> – <span class="dt-end" title="2010">2010</span></span></h4>
+            <p>
+              Research toward a Policy Aware Web; co-authored multiple academic
+              publications with Tim Berners-Lee and others.
+            </p>
+            <ul class="pubs">
+              <!-- N3Logic: A logic for the web. Berners-Lee, Connolly, Kagal,
+                   Scharf, Hendler. Theory and Practice of Logic Programming
+                   8(3), May 2008 -->
+              <li class="h-event">
+                <span class="p-name">N3Logic (TPLP)</span>:
+                <a class="u-url" href="https://doi.org/10.1017/S1471068407003213">N3Logic: A logic for the web</a>,
+                <span class="dt-start" title="2008-05">May 2008</span>
+              </li>
+              <!-- Using semantic web technologies for policy management on
+                   the web. Kagal, Berners-Lee, Connolly, Weitzner. AAAI-06,
+                   July 2006; policies in N3 rules. -->
+              <li class="h-event">
+                <span class="p-name">SemWeb Policies (AAAI)</span>:
+                <a class="u-url" href="http://dig.csail.mit.edu/2006/Papers/AAAI/">Using Semantic Web Technologies for Policy Management on the Web</a>,
+                <span class="dt-start" title="2006-07">July 2006</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="p-experience h-event sub">
+            <span class="p-location h-card sub"><span class="p-name">W3C</span></span>
+            <span class="p-name sub">Technical Staff</span>
+            <span class="dates" hidden><span class="dt-start" title="1995-03">March 1995</span> – <span class="dt-end" title="2010-06">June 2010</span></span>
+            <!-- after https://github.com/dckc/dckc/blob/main/README.md -->
+            <p>
+              Co-edited HTML 2.0 with Tim Berners-Lee, recruited staff and
+              members as the consortium grew from 13 organizations to over
+              500, and trained many in Web architecture and the art of
+              consensus. Introduced test-driven issue resolution for RDF, OWL,
+              and SPARQL.
+            </p>
+            <!-- roles: https://www.w3.org/People/Connolly/misc/vita -->
+            <ul class="roles">
+              <li class="h-event">
+                <span class="p-name">Chair, HTML WG</span>,
+                <span class="dt-start" title="2007">2007</span> –
+                <span class="dt-end" title="2008">2008</span>
+              </li>
+              <li class="h-event">
+                <span class="p-name">Chair, RDF Data Access (SPARQL) WG</span>,
+                <span class="dt-start" title="2004">2004</span> –
+                <span class="dt-end" title="2005">2005</span>
+              </li>
+              <li class="h-event">
+                <span class="p-name">Staff contact, OWL WG</span>,
+                <span class="dt-start" title="2001">2001</span> –
+                <span class="dt-end" title="2004">2004</span>
+              </li>
+              <li class="h-event">
+                <span class="p-name">Semantic Web Coordination</span>,
+                <span class="dt-start" title="2001">2001</span> –
+                <span class="dt-end" title="2008">2008</span>
+              </li>
+              <li class="h-event">
+                <span class="p-name">Technical Architecture Group</span>,
+                <span class="dt-start" title="2001">2001</span> –
+                <span class="dt-end" title="2010">2010</span>
+              </li>
+              <li class="h-event">
+                <span class="p-name">Staff contact, XML Schema WG</span>,
+                <span class="dt-start" title="1998">1998</span> –
+                <span class="dt-end" title="2000">2000</span>
+              </li>
+              <li class="h-event">
+                <span class="p-name">Lead, XML Activity</span>,
+                <span class="dt-start" title="1996">1996</span> –
+                <span class="dt-end" title="2000">2000</span>
+              </li>
+              <li class="h-event">
+                <span class="p-name">Lead, Architecture Domain</span>,
+                <span class="dt-start" title="1996">1996</span> –
+                <span class="dt-end" title="1998">1998</span>
+              </li>
+              <!-- chair throughout CSS1 (Lie, Bos; PR 1996-11-12), HTML 3.2
+                   (Raggett; REC 1997-01-14), HTML 4.0 (Raggett, Le Hors,
+                   Jacobs; REC 1997-12-18). The group was the ERB at first.
+                   ERB was member-only; start: "forming" in the 1996-03-04
+                   press release
+                   https://www.w3.org/press-releases/1996/html-leadership
+                   HTML 4.0 REC thanks Dan as "chairman of the HTML Working
+                   Group" https://www.w3.org/TR/REC-html40-971218/about.html -->
+              <li class="h-event">
+                <span class="p-name">Chair, HTML WG</span>,
+                <span class="dt-start" title="1996-03">March 1996</span> –
+                <span class="dt-end" title="1997-12">December 1997</span>
+              </li>
+            </ul>
+            <ul class="pubs">
+              <!-- editor, GRDDL WG, 2006 .. 2008
+                   https://www.w3.org/TR/2007/REC-grddl-20070911/ -->
+              <li class="h-event">
+                <span class="p-name">GRDDL (W3C REC)</span>:
+                <a class="u-url" href="https://www.w3.org/TR/2007/REC-grddl-20070911/">Gleaning Resource Descriptions from Dialects of Languages (GRDDL)</a>,
+                <span class="dt-start" title="2007-09">September 2007</span>
+              </li>
+              <!-- TAG; Architecture of the World Wide Web, Volume One
+                   https://www.w3.org/TR/2004/REC-webarch-20041215/ -->
+              <li class="h-event">
+                <span class="p-name">WebArch (W3C REC)</span>:
+                <a class="u-url" href="https://www.w3.org/TR/2004/REC-webarch-20041215/">Architecture of the World Wide Web, Volume One</a>,
+                <span class="dt-start" title="2004-12">December 2004</span>
+              </li>
+              <!-- "The XML Revolution", Nature Web Matters, 1998-10-01 -->
+              <li class="h-event">
+                <span class="p-name">XML Revolution (nature.com)</span>:
+                <a class="u-url" href="http://www.nature.com/nature/webmatters/xml/xml.html">The XML Revolution</a>,
+                <span class="dt-start" title="1998-10">October 1998</span>
+              </li>
+              <!-- began at HaL: draft presented at the Toronto IETF, where
+                   the IETF HTML WG (chair: Eric Sink) was formed.
+                   https://www.w3.org/MarkUp/html-spec -->
+              <!-- editor, IETF HTML WG, 1994-07 .. 1995-11 -->
+              <li class="h-event">
+                <span class="p-name">HTML 2.0 (RFC 1866)</span>:
+                <a class="u-url" href="https://datatracker.ietf.org/doc/html/rfc1866">Hypertext Markup Language &#8211; 2.0</a>,
+                <span class="dt-start" title="1995-11">November 1995</span>
+              </li>
+            <li>
+              <cite><a href="https://www.w3.org/Collaboration/ECommerceEval">An
+              Evaluation of the World Wide Web as a Platform for Electronic
+              Commerce</a></cite>, First International Conference on
+              Electronic Commerce, October 1995; reprinted in Kalakota and
+              Whinston, <cite>Readings in Electronic Commerce</cite>
+              (Addison-Wesley, 1997)
+            </li>
+            </ul>
+            <ul class="talks">
+            <li><time>2009-02</time>
+              <cite><a href="https://www.w3.org/2009/Talks/02wdn/slides">Changes
+              in the Languages of the Web</a></cite>, opening keynote, Web
+              Directions North, Denver</li>
+            <li><time>2003-05</time>
+              <cite><a href="https://www.w3.org/2000/10/swap/doc/">Semantic Web
+              Tutorial Using N3</a></cite>, tutorial with Sandro Hawke and Tim
+              Berners-Lee, Twelfth International World Wide Web Conference,
+              Budapest</li>
+            <li><time>1998-03</time>
+              <cite><a href="https://www.w3.org/Talks/9803xml-seattle/">Evolution
+              of Web Data Formats</a></cite>, keynote, <q>XML: Enabling Next
+              Generation Web Applications</q> conference, Seattle</li>
+            </ul>
+          </div>
+
+          <div class="p-experience h-event">
+            <h3 class="p-location h-card"><span class="p-name">HAL Computer Systems</span></h3>
+            <span class="p-name">Software Engineer</span>
+            <span class="dates"><span class="dt-start" title="1994-02">February 1994</span> – <span class="dt-end" title="1995-02">February 1995</span></span>
+            <p>
+              Integrated HaL’s online documentation system with the Web. Helped
+              port a million-line C++ project to AIX.
+            </p>
+            <ul class="talks">
+            <li><time>1994-05</time>
+              closing panel, First International World Wide Web Conference,
+              Geneva</li>
+            </ul>
+          </div>
+
+          <div class="p-experience h-event">
+            <h3 class="p-location h-card"><span class="p-name">Dazel</span></h3>
+            <span class="p-name">Software Engineer</span>
+            <span class="dates"><span class="dt-start" title="1993">1993</span> – <span class="dt-end" title="1994">1994</span></span>
+            <p>
+              Joined as employee #13. Helped ship 1.0 product. Built X-Windows
+              front-end to enterprise print system using C++/DCE.
+            </p>
+          </div>
+
+          <div class="p-experience h-event">
+            <h3 class="p-location h-card"><span class="p-name">Convex Computer Corporation</span></h3>
+            <span class="p-name">Software Engineer</span>
+            <span class="dates"><span class="dt-start" title="1990">1990</span> – <span class="dt-end" title="1993">1993</span></span>
+            <p>
+              Developed hypertext documentation systems for supercomputers.
+              Provided tools for documentation group.
+            </p>
+            <ul class="milestones">
+              <!-- first open source contribution: XcRichText-1.5.tar.Z in
+                   X11 contrib, 1992-09-27
+                   https://www.w3.org/People/Connolly/support/XcRichText.html
+                   Article: "Public-domain XcRichText Widget", The X Resource
+                   vol 3 issue 1, 1992 -->
+              <li class="h-event">
+                <span class="p-name">XcRichText (X11 contrib)</span>:
+                <a class="u-url" href="https://www.w3.org/People/Connolly/support/XcRichText.html">The XcRichText Widget</a>,
+                <span class="dt-start" title="1992-09">September 1992</span>
+              </li>
+            </ul>
+          </div>
+
+        </section>
+
+        <section>
+          <h2>Concurrent Work</h2>
+          <div class="p-experience h-event">
+            <h3 class="p-location h-card"><span class="p-name">Agoric</span><span class="p-locality">San Francisco, California, United States</span></h3>
+            <span class="p-name">Contract Developer</span>
+            <span class="dates"><span class="dt-start" title="2019-08">August 2019</span> – <span class="dt-end" title="2021-01">January 2021</span></span>
+            <p>
+              Supporting the Agoric smart contract platform on the Moddable XS
+              JavaScript engine
+            </p>
+          </div>
+
+          <div class="p-experience h-event">
+            <h3 class="p-location h-card"><span class="p-name">RChain Cooperative</span><span class="p-locality">Kansas City, Missouri Area</span></h3>
+            <span class="p-name">Smart Contract Developer</span>
+            <span class="dates"><span class="dt-start" title="2018-06">June 2018</span> – <span class="dt-end" title="2018-11">November 2018</span></span>
+            <p>
+              Applied capability-based security models in Rholang to prototype
+              collaborative data sharing tools, with a focus on privacy and
+              research ethics in health data exchange.
+              <!-- hm... "ethics" isn't quite right -->
+            </p>
+          </div>
+
+          <div class="p-experience h-event">
+            <h3 class="p-location h-card"><span class="p-name">MadMode</span><span class="p-locality">Kansas City, Missouri Area</span></h3>
+            <span class="p-name">Independent Software Developer and Web History Expert</span>
+            <span class="dates"><span class="dt-start" title="2010-05">May 2010</span> – <span class="dt-end" title="Present">Present</span></span>
+            <p>Expert witness on the history of the Web</p>
+            <p>
+              Volunteer back-end web developer for a small mental health
+              counseling practice: replaced paper-based workflows with simple,
+              privacy-conscious web tools.
+            </p>
+            <p>Mentor for hire at codementor</p>
+          </div>
+
+          <div class="p-experience h-event">
+            <h3 class="p-location h-card"><span class="p-name">Science Commons</span></h3>
+            <span class="p-name">Scientific Programmer</span>
+            <span class="dates"><span class="dt-start" title="2009-07">July 2009</span> – <span class="dt-end" title="2010-04">April 2010</span></span>
+            <p>
+              Developed software to assist immunology research using Semantic
+              Web technologies, including an interactive 3D interface;
+              integrated data from PDB, IMGT, and ChEBI.
+            </p>
+            <ul>
+            <li>Dan Connolly, Alan Ruttenberg, and Jonathan Rees,
+              <cite><a href="http://neurocommons.org/page/HLA_Structure_Variation">Semantic
+              Web Technologies Applied to Interpretation of HLA Structure
+              Variation</a></cite>, Science Commons, Nov 2009</li>
+            </ul>
+            <p>
+              Advanced the reuse of immunological research data through Semantic
+              Web tools supporting data transparency and scientific
+              reproducibility.
+            </p>
+          </div>
+
+          <div class="p-experience h-event">
+            <h3 class="p-location h-card"><span class="p-name">WebApps magazine, SIGS Publications</span></h3>
+            <span class="p-name">Editor</span>
+            <span class="dates"><span class="dt-start" title="1997-01">January 1997</span> – <span class="dt-end" title="1997-06">June 1997</span></span>
+            <p>
+              Edited
+              <a href="https://www.w3.org/People/Connolly/WebApps/">WebApps</a>,
+              "Techniques for Building Successful Web Software" (ISSN
+              1090-2287), from the Jan/Feb 1997 issue until it folded in June
+              1997.
+            </p>
+          </div>
+
+          <div class="p-experience h-event">
+            <h3 class="p-location h-card"><span class="p-name">Applied Research Laboratories, UT Austin</span><span class="p-locality">Austin, Texas, United States</span></h3>
+            <span class="p-name">Laboratory Research Assistant</span>
+            <span class="dates"><span class="dt-start" title="1989-06">June 1989</span> – <span class="dt-end" title="1989-08">August 1989</span></span>
+            <p>
+              Tested VAX-Fortran software; developed high-precision numerical
+              integration using Mathematica and Fortran.
+            </p>
+          </div>
+
+          <div class="p-experience h-event">
+            <h3 class="p-location h-card"><span class="p-name">DataSystem Solutions</span></h3>
+            <span class="p-name">Programmer/Technician</span>
+            <span class="dates"><span class="dt-start" title="1986-06">June 1986</span> – <span class="dt-end" title="1989-12">December 1989</span></span>
+            <p>
+              Maintained COBOL circulation software. Built label system with TI
+              assembly for performance. Provided hardware maintenance and
+              training.
+            </p>
+          </div>
+        </section>
+
+        <section>
+          <h2>Education</h2>
+          <div class="p-education h-event">
+            <h3 class="p-location h-card"><span class="p-name">University of Texas at Austin</span></h3>
+            <span class="p-name">B.S., Computer Science</span>
+            <span class="dates"><span class="dt-start" title="1986-08">August 1986</span> – <span class="dt-end" title="1990-08">August 1990</span></span>
+          </div>
+        </section>
+
+
+        <section>
+          <h2>Selected Appearances and Awards</h2>
+          <!-- from https://www.w3.org/People/Connolly/misc/vita and Zotero;
+               publications and talks from full-time jobs are listed under those jobs -->
+          <ul>
+            <li><time>2025-09</time>
+              <cite><a href="https://www.newyorker.com/magazine/2025/10/06/tim-berners-lee-invented-the-world-wide-web-now-he-wants-to-save-it">Tim
+              Berners-Lee Invented the World Wide Web. Now He Wants to Save
+              It</a></cite>, interviewed by Julian Lucas, The New Yorker</li>
+            <li><time>2002-05</time>
+              <cite><a href="http://www.advogato.org/person/connolly/">Free
+              Software Master Certification</a></cite>, Advogato</li>
+            <li><time>1997-12</time>
+              <cite><a href="https://www.zdnet.com/intweek/printhigh/120897/top25.html">The
+              Top 25 Unsung Heroes Of The Net</a></cite>, named in Inter@ctive
+              Week</li>
+          </ul>
+        </section>
+  </body>
+</html>
