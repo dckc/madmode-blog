@@ -90,3 +90,11 @@ $(HOME)/.hgrc.d:
 
 clean:
 	rm -f $(TARGETS)
+
+# eom (Eye of MATE) shows transparency as a checkerboard by default;
+# SVGs with no background (e.g. ones styled for dark mode) are hard to read.
+svg-bg-white:
+	gsettings set org.mate.eom.view trans-color 'rgb(255,255,255)'
+	gsettings set org.mate.eom.view transparency 'color'
+
+.PHONY: svg-bg-white
