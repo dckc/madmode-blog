@@ -5,7 +5,7 @@ title: An invitation from the Inventor of the Web
 updated: 2010-09-17
 
 
-<div style="text-align: left;"><b>Update</b>: I heard from about <a href="http://twitter.com/dckc/danfest/members">50 colleagues around the web</a> last night. Fun!</div><br />
+<div style="text-align: left;"><b>Update</b>: I heard from about <a href="https://x.com/dckc/lists/danfest/members">50 colleagues around the web</a> last night. Fun!</div><br />
 Tim has declared a <a href="http://lists.w3.org/Archives/Public/semantic-web/2010Jul/0300.html">#DanFest for Dan Connolly Wed July 14th</a>:<br />
 <br />
 <a name='more'></a><br />
