@@ -16,7 +16,7 @@ Little did I know that a year later, the recession would catch up to W3C and my 
 The bulk of the work was just decoding data from the protein databank and such and using semantic web techniques to normalize it; pretty tedious&nbsp;<a href="http://en.wikipedia.org/wiki/Extract,_transform,_load">ETL</a>&nbsp;stuff, except that I had to learn all about genetics and the human leukocyte antigen (<a href="http://en.wikipedia.org/wiki/Human_leukocyte_antigen">HLA</a>) while I was at it. I could just <i>barely</i> keep up with the presentations at the <a href="http://www.niaid.nih.gov/Pages/default.aspx">NAID</a> bioinformatics summit.<br />
 <br />
 In the last few weeks of the project I got to do a <a href="http://neurocommons.org/page/ImmPort/JmolViz">3D visualization demo</a>.<br />
-<img alt="Image:Viz-screenshot.png" border="0" height="568" src="http://neurocommons.org/w/images/f/f1/Viz-screenshot.png" width="456" /><br />
+<img alt="Image:Viz-screenshot.png" border="0" height="568" src="https://web.archive.org/web/20130722154148if_/http://neurocommons.org/w/images/f/f1/Viz-screenshot.png" width="456" /><br />
 <br />
 After this pilot project, we wrote a proposal for follow-on work, and it got positive technical reviews, but &nbsp; somehow the funding didn't materialize.<br />
 <br />
