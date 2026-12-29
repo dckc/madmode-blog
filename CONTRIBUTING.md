@@ -14,6 +14,18 @@ and Jinja never serve a live request, and every input (pages, templates,
 images) is my own content.
 
 
+### Bookmarks on tag pages
+
+Each tag page lists my recent Diigo bookmarks with that tag, from
+`pages/bookmarks.json`. To refresh it, on the machine that runs my diigo-cache:
+
+```
+pipenv run python ./site bookmarks
+```
+
+Rerun and push to pick up new bookmarks.
+
+
 ## Python
 
 The pinned version is in `runtime.txt` and in `python_version` in

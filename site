@@ -7,6 +7,7 @@ from email.utils import format_datetime
 from glob import glob
 from itertools import groupby
 from unicodedata import normalize
+from urllib.request import urlopen
 import codecs
 import json
 import locale
@@ -27,6 +28,8 @@ from werkzeug.routing import BaseConverter
 
 from meta_compat import MetaCompat
 from tools.csl_bib import bib_entries
+from tools.diigo_tags import (cache_search, match_tag, recent, snapshot,
+                              tag_query, tag_url, tagged)
 
 # Configuration
 DEBUG = False
@@ -40,6 +43,7 @@ FLATPAGES_MARKDOWN_EXTENSIONS = ['markdown.extensions.fenced_code', 'markdown.ex
 # App configuration
 FEED_MAX_LINKS = 25
 SECTION_MAX_LINKS = 12
+BOOKMARKS = 'pages/bookmarks.json'
 
 
 class FlaskE(Flask):
@@ -185,6 +189,21 @@ def page_bib_entries(page):
     path = os.path.join(FLATPAGES_ROOT, os.path.dirname(page.path), page.meta['bib'])
     with codecs.open(path, encoding='utf-8') as f:
         return bib_entries(json.load(f))
+
+
+app.add_template_global(tag_url, 'diigo_tag_url')
+app.add_template_global(tag_query, 'diigo_tag_query')
+
+
+@app.template_global()
+def recent_bookmarks(tag):
+    """Recent bookmarks for a tag, from the last `./site bookmarks`.
+    Each one's tags are (name, blog tag or None) pairs."""
+    with codecs.open(BOOKMARKS, encoding='utf-8') as f:
+        found = tagged(json.load(f), tag)
+    blog_tags = [t for t, _ in tag_counts(get_pages(pages))]
+    return [{**b, 'tags': [(t, match_tag(t, blog_tags)) for t in b['tags']]}
+            for b in recent(found, datetime.now(timezone.utc))]
 
 
 ###############################################################################
@@ -416,6 +435,19 @@ def photo(path, slug):
     print('All done.')
 
 
+def bookmarks(cache='http://127.0.0.1:8790'):
+    """ Refresh recent bookmarks for each tag from a diigo-cache.
+    """
+    tags = [tag for tag, _ in tag_counts(get_pages(pages))]
+    found = snapshot(tags, cache_search(urlopen, cache),
+                     datetime.now(timezone.utc))
+    with codecs.open(BOOKMARKS, 'w', encoding='utf-8') as f:
+        json.dump(found, f, indent=1, ensure_ascii=False)
+        f.write('\n')
+    used = [tag for tag in tags if tagged(found, tag)]
+    print(f'{BOOKMARKS}: {len(found)} bookmarks; {len(used)} of {len(tags)} tags have some')
+
+
 def serve(server='127.0.0.1', port=5000, debug=DEBUG):
     """ Serves this site.
     """
@@ -430,5 +462,5 @@ def serve(server='127.0.0.1', port=5000, debug=DEBUG):
 # bib entry count.
 if __name__ == '__main__':
     parser = ArghParser()
-    parser.add_commands([build, photo, post, serve, ])
+    parser.add_commands([bookmarks, build, photo, post, serve, ])
     parser.dispatch()

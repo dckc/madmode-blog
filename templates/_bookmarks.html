@@ -1,0 +1,16 @@
+<section class="bookmarks">
+<h3><a href="{{ diigo_tag_url(tag) }}">{{ diigo_tag_query(tag) }} bookmarks</a></h3>
+{%- with items = recent_bookmarks(tag) %}
+{%- if items %}
+<ul>
+{%- for b in items %}
+    <li><time datetime="{{ b.created }}">{{ b.created[:10] }}</time> <a href="{{ b.url }}">{{ b.title }}</a>
+    {%- for name, blog_tag in b.tags %} | {% if blog_tag -%}
+        <a class="tag" rel="tag" href="{{ url_for('search_tag', tag=blog_tag) }}">{{ name }}</a>
+        {%- else %}{{ name }}{% endif %}
+    {%- endfor %}</li>
+{%- endfor %}
+</ul>
+{%- endif %}
+{%- endwith %}
+</section>

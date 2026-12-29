@@ -6,6 +6,9 @@
 <h2>{{ year or tag }}</h2>
 
 {% include "_list.html" %}
+{%- if tag %}
+{% include "_bookmarks.html" %}
+{%- endif %}
 
 {% if years|length %}
     <p>
