@@ -53,7 +53,7 @@ class Adb:
 
     >>> adb = Adb(_FakePhone().run)
     >>> _methods(adb), _methods(adb.display()), _methods(adb.table('content://x', ['a'])), _methods(adb.app('x'))
-    (['app', 'display', 'table'], ['is_locked'], ['value'], ['button', 'label', 'texting'])
+    (['app', 'display', 'table', 'texting'], ['is_locked'], ['value'], ['button', 'label'])
     """
 
     def __init__(self, run: Run) -> None:
@@ -92,13 +92,17 @@ class Adb:
         def tap(x: int, y: int) -> None:
             self.__shell('input', 'tap', f'{x:d}', f'{y:d}')
 
+        return App(Screen(self.__dump, package), tap)
+
+    def texting(self, package: str) -> 'Texting':
+        """Opening a texting app at one number's thread."""
         def compose(number: str) -> None:
             if not re.fullmatch(r'\+?[0-9]{3,15}', number):
                 raise Refused("the sender isn't a plain number")
             self.__shell('am', 'start', '-a', 'android.intent.action.SENDTO',
                          '-d', f'smsto:{number}', '-p', package)
 
-        return App(Screen(self.__dump, package), tap, compose)
+        return Texting(compose)
 
 
 class Display:
@@ -146,10 +150,9 @@ class Table:
 class App:
     """One app's part of the screen; each method narrows to one thing in it."""
 
-    def __init__(self, screen: 'Screen', tap: Tap, compose: Compose) -> None:
+    def __init__(self, screen: 'Screen', tap: Tap) -> None:
         self.__screen = screen
         self.__tap = tap
-        self.__compose = compose
 
     def label(self, resource_id: str) -> 'Label':
         """Read-only: the text in one part of the app's screen."""
@@ -158,10 +161,6 @@ class App:
     def button(self, attr: LabelAttr, value: str) -> 'Button':
         """The app's button with this label, wherever it is when pressed."""
         return Button(self.__screen, self.__tap, attr, value)
-
-    def texting(self) -> 'Texting':
-        """Opening the app at one number's thread."""
-        return Texting(self.__compose)
 
 
 class Screen:
@@ -224,14 +223,14 @@ class Button:
 
 
 class Texting:
-    """Opens one app at a number's thread. It writes nothing there."""
+    """Opens one texting app at a number's thread. It writes nothing there."""
 
     def __init__(self, compose: Compose) -> None:
         self.__compose = compose
 
     def open(self, number: str) -> None:
         """
-        >>> Adb(_FakePhone().run).app(MESSAGES).texting().open('MOTHERJ')
+        >>> Adb(_FakePhone().run).texting(MESSAGES).open('MOTHERJ')
         Traceback (most recent call last):
           ...
         archive_thread.Refused: the sender isn't a plain number
@@ -304,7 +303,7 @@ def main(argv: list[str], run: Run, sleep: Sleep, stdout: TextIO) -> None:
         display=adb.display(),
         threads=adb.table('content://mms-sms/conversations?simple=true', ['archived', 'recipient_ids']),
         addresses=adb.table('content://mms-sms/canonical-addresses', ['address']),
-        texting=messages.texting(),
+        texting=adb.texting(MESSAGES),
         title=messages.label('top_app_bar_title_row'),
         more=messages.button('content-desc', 'More'),
         archive=messages.button('text', 'Archive'),
