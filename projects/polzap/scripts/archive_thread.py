@@ -17,7 +17,7 @@ and Archiver gets only those: see main for the list.
 [('1006', '220'), ('664', '987')]
 """
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from shlex import join, split
 from subprocess import CompletedProcess
 from typing import Literal, Protocol, TextIO
@@ -25,6 +25,12 @@ from xml.etree.ElementTree import Element, fromstring
 
 type Sleep = Callable[[float], object]
 type LabelAttr = Literal['text', 'content-desc']
+
+# What Adb hands out: each runs one command, and takes no more than it says.
+type Command = Callable[[], str]
+type Query = Callable[[int], str]  # row id -> what `content query` prints
+type Tap = Callable[[int, int], object]  # x, y: anywhere on the screen
+type Compose = Callable[[str], object]  # a plain phone number
 
 MESSAGES = 'com.google.android.apps.messaging'
 
@@ -41,27 +47,26 @@ class Run(Protocol):
 
 
 class Adb:
-    """A connection to the phone, with all that adb shell can do there.
+    """A connection to the phone. Every command sent there is in this class.
 
-    Narrow, then fire: each method but output and dump answers something that can do
-    less, and has no way back to this.
+    What its methods answer holds only the commands it needs, not this.
 
     >>> adb = Adb(_FakePhone().run)
-    >>> _methods(adb.display()), _methods(adb.table('content://x', ['a'])), _methods(adb.app('x'))
-    (['is_locked'], ['value'], ['button', 'label', 'texting'])
+    >>> _methods(adb), _methods(adb.display()), _methods(adb.table('content://x', ['a'])), _methods(adb.app('x'))
+    (['app', 'display', 'table'], ['is_locked'], ['value'], ['button', 'label', 'texting'])
     """
 
     def __init__(self, run: Run) -> None:
         self.__run = run
 
-    def output(self, *words: str) -> str:
+    def __shell(self, *words: str) -> str:
         """Run one command there. Words are quoted, so none can add a command."""
         done = self.__run(['adb', 'shell', join(words)], capture_output=True, text=True, timeout=30)
         if done.returncode:
             raise Refused(f'{words[0]}: exit {done.returncode}')  # its output may quote a text
         return done.stdout
 
-    def dump(self) -> str:
+    def __dump(self) -> str:
         """The controls on the screen as XML, then a status line.
 
         It takes exec-out: over adb shell, only the status line comes back.
@@ -72,29 +77,42 @@ class Adb:
 
     def display(self) -> 'Display':
         """Read-only: the state of the display."""
-        return Display(self)
+        return Display(lambda: self.__shell('dumpsys', 'window'))
 
     def table(self, uri: str, columns: Iterable[str]) -> 'Table':
         """Read-only: these columns of one content provider's table."""
-        return Table(self, uri, columns)
+        def query(column: str) -> Query:
+            return lambda row_id: self.__shell(
+                'content', 'query', '--uri', uri, '--projection', column, '--where', f'_id={row_id:d}')
+
+        return Table({column: query(column) for column in columns})
 
     def app(self, package: str) -> 'App':
         """One app: what it shows, and its buttons."""
-        return App(self, package)
+        def tap(x: int, y: int) -> None:
+            self.__shell('input', 'tap', f'{x:d}', f'{y:d}')
+
+        def compose(number: str) -> None:
+            if not re.fullmatch(r'\+?[0-9]{3,15}', number):
+                raise Refused("the sender isn't a plain number")
+            self.__shell('am', 'start', '-a', 'android.intent.action.SENDTO',
+                         '-d', f'smsto:{number}', '-p', package)
+
+        return App(Screen(self.__dump, package), tap, compose)
 
 
 class Display:
     """The state of the display, read-only."""
 
-    def __init__(self, adb: Adb) -> None:
-        self.__adb = adb
+    def __init__(self, window: Command) -> None:
+        self.__window = window
 
     def is_locked(self) -> bool:
         """
         >>> Adb(_FakePhone(locked='true').run).display().is_locked()
         True
         """
-        m = re.search(r'isKeyguardShowing=(true|false)', self.__adb.output('dumpsys', 'window'))
+        m = re.search(r'isKeyguardShowing=(true|false)', self.__window())
         if not m:
             raise Refused("can't tell if the phone is locked")
         return m[1] == 'true'
@@ -103,10 +121,8 @@ class Display:
 class Table:
     """Some columns of one table, read-only, a cell at a time."""
 
-    def __init__(self, adb: Adb, uri: str, columns: Iterable[str]) -> None:
-        self.__adb = adb
-        self.__uri = uri
-        self.__columns = frozenset(columns)
+    def __init__(self, queries: Mapping[str, Query]) -> None:
+        self.__queries = queries
 
     def value(self, row_id: int, column: str) -> str:
         """
@@ -118,12 +134,10 @@ class Table:
           ...
         archive_thread.Refused: no access to column snippet
         """
-        if column not in self.__columns:
+        if column not in self.__queries:
             raise Refused(f'no access to column {column}')
-        out = self.__adb.output('content', 'query', '--uri', self.__uri,
-                                '--projection', column, '--where', f'_id={row_id}')
         # canonical-addresses answers _id too, whatever the projection
-        m = re.fullmatch(rf'Row: 0 (?:_id={row_id}, )?{column}=(.*)\n', out)
+        m = re.fullmatch(rf'Row: 0 (?:_id={row_id}, )?{column}=(.*)\n', self.__queries[column](row_id))
         if not m:
             raise Refused(f'no {column} for {row_id}')
         return m[1]
@@ -132,38 +146,39 @@ class Table:
 class App:
     """One app's part of the screen; each method narrows to one thing in it."""
 
-    def __init__(self, adb: Adb, package: str) -> None:
-        self.__adb = adb
-        self.__package = package
+    def __init__(self, screen: 'Screen', tap: Tap, compose: Compose) -> None:
+        self.__screen = screen
+        self.__tap = tap
+        self.__compose = compose
 
     def label(self, resource_id: str) -> 'Label':
         """Read-only: the text in one part of the app's screen."""
-        return Label(Screen(self.__adb, self.__package), resource_id)
+        return Label(self.__screen, resource_id)
 
     def button(self, attr: LabelAttr, value: str) -> 'Button':
         """The app's button with this label, wherever it is when pressed."""
-        return Button(self.__adb, Screen(self.__adb, self.__package), attr, value)
+        return Button(self.__screen, self.__tap, attr, value)
 
     def texting(self) -> 'Texting':
         """Opening the app at one number's thread."""
-        return Texting(self.__adb, self.__package)
+        return Texting(self.__compose)
 
 
 class Screen:
     """What one app shows now, read-only."""
 
-    def __init__(self, adb: Adb, package: str) -> None:
-        self.__adb = adb
+    def __init__(self, dump: Command, package: str) -> None:
+        self.__dump = dump
         self.__package = package
 
     def controls(self) -> list[Element]:
         """
-        >>> Screen(Adb(_FakePhone(dumps=False).run), MESSAGES).controls()
+        >>> Screen(lambda: 'ERROR: could not get idle state.', MESSAGES).controls()
         Traceback (most recent call last):
           ...
         archive_thread.Refused: can't read the screen
         """
-        xml, end, _status = self.__adb.dump().rpartition('</hierarchy>')
+        xml, end, _status = self.__dump().rpartition('</hierarchy>')
         if not end:
             raise Refused("can't read the screen")
         return [n for n in fromstring(xml + end).iter('node') if n.get('package') == self.__package]
@@ -188,9 +203,9 @@ class Label:
 class Button:
     """One button, found by its label each time: pressing it is all this can do."""
 
-    def __init__(self, adb: Adb, screen: Screen, attr: LabelAttr, value: str) -> None:
-        self.__adb = adb
+    def __init__(self, screen: Screen, tap: Tap, attr: LabelAttr, value: str) -> None:
         self.__screen = screen
+        self.__tap = tap
         self.__attr = attr
         self.__value = value
 
@@ -205,21 +220,23 @@ class Button:
         if len(found) != 1:
             raise Refused(f'{len(found)} buttons labeled {self.__value}')
         x1, y1, x2, y2 = map(int, re.findall(r'\d+', found[0].get('bounds', '')))
-        self.__adb.output('input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+        self.__tap((x1 + x2) // 2, (y1 + y2) // 2)
 
 
 class Texting:
     """Opens one app at a number's thread. It writes nothing there."""
 
-    def __init__(self, adb: Adb, package: str) -> None:
-        self.__adb = adb
-        self.__package = package
+    def __init__(self, compose: Compose) -> None:
+        self.__compose = compose
 
     def open(self, number: str) -> None:
-        if not re.fullmatch(r'\+?\d{3,15}', number):
-            raise Refused("the sender isn't a plain number")
-        self.__adb.output('am', 'start', '-a', 'android.intent.action.SENDTO',
-                          '-d', f'smsto:{number}', '-p', self.__package)
+        """
+        >>> Adb(_FakePhone().run).app(MESSAGES).texting().open('MOTHERJ')
+        Traceback (most recent call last):
+          ...
+        archive_thread.Refused: the sender isn't a plain number
+        """
+        self.__compose(number)
 
 
 class Archiver:
@@ -325,14 +342,13 @@ class _FakePhone:
     """
 
     def __init__(self, title: str = '(555) 010-0199', recipients: str = '3',
-                 locked: str = 'false', item: str = 'Archive', dumps: bool = True) -> None:
+                 locked: str = 'false', item: str = 'Archive') -> None:
         from io import StringIO
         self.stdout = StringIO()
         self.taps: list[tuple[str, ...]] = []
         self.sleep: Sleep = lambda _seconds: None
         self.__cells = {'recipient_ids': recipients, 'address': '+15550100199'}
         self.__locked = locked
-        self.__dumps = dumps
         self.__chat = (f'<node package="{MESSAGES}" resource-id="x:id/top_app_bar_title_row"><node text="{title}"/></node>'
                        f'<node package="{MESSAGES}" content-desc="More" bounds="[975,189][1038,252]"/>')
         self.__menu = f'<node package="{MESSAGES}" text="{item}" bounds="[587,956][741,1018]"/>'
@@ -342,8 +358,8 @@ class _FakePhone:
         return CompletedProcess(args, 0, stdout=out)
 
     def __dump(self) -> str:
-        xml = f'<hierarchy>{self.__menu if self.taps else self.__chat}</hierarchy>'
-        return f'{xml if self.__dumps else ""}UI hierchary dumped to: /dev/tty\n'
+        shown = self.__menu if self.taps else self.__chat
+        return f'<hierarchy>{shown}</hierarchy>UI hierchary dumped to: /dev/tty\n'
 
     def __shell(self, program: str, *args: str) -> str:
         if program == 'input':
