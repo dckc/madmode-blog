@@ -6,140 +6,290 @@ Usage: archive_thread.py THREAD_ID
 
 THREAD_ID is _id in content://mms-sms/conversations?simple=true.
 
-It opens the thread by its number, taps More, then Archive, and waits for the
-phone's own `archived` flag. It stops before tapping if anything looks
-different, and it refuses groups, and anyone the phone shows by name rather
-than by number, so it can't archive your contacts.
+Adb is the whole phone. main narrows it to the few things archiving takes,
+and Archiver gets only those: see main for the list.
 
 >>> phone = _FakePhone(title='(555) 010-0199')
 >>> main(['archive_thread.py', '7'], phone.run, phone.sleep, phone.stdout)
 >>> print(phone.stdout.getvalue(), end='')
 7: archived
 >>> phone.taps
-['input tap 1006 220', 'input tap 664 987']
+[('1006', '220'), ('664', '987')]
 """
 import re
-from xml.etree.ElementTree import fromstring
+from collections.abc import Callable, Iterable
+from shlex import join, split
+from subprocess import CompletedProcess
+from typing import Literal, Protocol, TextIO
+from xml.etree.ElementTree import Element, fromstring
+
+type Sleep = Callable[[float], object]
+type LabelAttr = Literal['text', 'content-desc']
 
 MESSAGES = 'com.google.android.apps.messaging'
-THREADS = "'content://mms-sms/conversations?simple=true'"
-DUMP = '/data/local/tmp/archive-thread.xml'
 
 
 class Refused(Exception):
-    """Something isn't as expected. Says what, never what a message says."""
+    """Something isn't as expected. Says what, never what a text says."""
 
 
-def digits(text):
-    """The last 10 digits, to compare a number with how the phone shows it.
+class Run(Protocol):
+    """subprocess.run, as Adb calls it."""
 
-    >>> digits('+15550100199') == digits('(555) 010-0199')
-    True
+    def __call__(self, args: list[str], /, *, capture_output: Literal[True], text: Literal[True],
+                 timeout: float) -> CompletedProcess[str]: ...
+
+
+class Adb:
+    """A connection to the phone, with all that adb shell can do there.
+
+    Narrow, then fire: each method but output answers something that can do
+    less, and has no way back to this.
+
+    >>> adb = Adb(_FakePhone().run)
+    >>> _methods(adb.display()), _methods(adb.table('content://x', ['a'])), _methods(adb.app('x'))
+    (['is_locked'], ['value'], ['button', 'label', 'texting'])
     """
-    return re.sub(r'\D', '', text)[-10:]
+
+    def __init__(self, run: Run) -> None:
+        self.__run = run
+
+    def output(self, *words: str) -> str:
+        """Run one command there. Words are quoted, so none can add a command."""
+        done = self.__run(['adb', 'shell', join(words)], capture_output=True, text=True, timeout=30)
+        if done.returncode:
+            raise Refused(f'{words[0]}: exit {done.returncode}')  # its output may quote a text
+        return done.stdout
+
+    def display(self) -> 'Display':
+        """Read-only: the state of the display."""
+        return Display(self)
+
+    def table(self, uri: str, columns: Iterable[str]) -> 'Table':
+        """Read-only: these columns of one content provider's table."""
+        return Table(self, uri, columns)
+
+    def app(self, package: str) -> 'App':
+        """One app: what it shows, and its buttons."""
+        return App(self, package)
 
 
-def center(bounds):
-    """
-    >>> center('[587,956][741,1018]')
-    (664, 987)
-    """
-    x1, y1, x2, y2 = map(int, re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', bounds).groups())
-    return (x1 + x2) // 2, (y1 + y2) // 2
+class Display:
+    """The state of the display, read-only."""
+
+    def __init__(self, adb: Adb) -> None:
+        self.__adb = adb
+
+    def is_locked(self) -> bool:
+        """
+        >>> Adb(_FakePhone(locked='true').run).display().is_locked()
+        True
+        """
+        m = re.search(r'isKeyguardShowing=(true|false)', self.__adb.output('dumpsys', 'window'))
+        if not m:
+            raise Refused("can't tell if the phone is locked")
+        return m[1] == 'true'
 
 
-def the_one(screen, attr, value):
-    """Where the one Messages control with this exact label is.
+class Table:
+    """Some columns of one table, read-only, a cell at a time."""
 
-    >>> the_one(fromstring(_screen(('text', 'Trash', '[0,0][2,2]'))), 'text', 'Archive')
-    Traceback (most recent call last):
-      ...
-    archive_thread.Refused: 0 controls labeled Archive
-    """
-    found = [n for n in screen.iter('node')
-             if n.get(attr) == value and n.get('package') == MESSAGES]
-    if len(found) != 1:
-        raise Refused(f'{len(found)} controls labeled {value}')
-    return center(found[0].get('bounds'))
+    def __init__(self, adb: Adb, uri: str, columns: Iterable[str]) -> None:
+        self.__adb = adb
+        self.__uri = uri
+        self.__columns = frozenset(columns)
+
+    def value(self, row_id: int, column: str) -> str:
+        """
+        >>> threads = Adb(_FakePhone().run).table('content://mms-sms/conversations', ['archived'])
+        >>> threads.value(7, 'archived')
+        '0'
+        >>> threads.value(7, 'snippet')
+        Traceback (most recent call last):
+          ...
+        archive_thread.Refused: no access to column snippet
+        """
+        if column not in self.__columns:
+            raise Refused(f'no access to column {column}')
+        out = self.__adb.output('content', 'query', '--uri', self.__uri,
+                                '--projection', column, '--where', f'_id={row_id}')
+        # canonical-addresses answers _id too, whatever the projection
+        m = re.fullmatch(rf'Row: 0 (?:_id={row_id}, )?{column}=(.*)\n', out)
+        if not m:
+            raise Refused(f'no {column} for {row_id}')
+        return m[1]
+
+
+class App:
+    """One app's part of the screen; each method narrows to one thing in it."""
+
+    def __init__(self, adb: Adb, package: str) -> None:
+        self.__adb = adb
+        self.__package = package
+
+    def label(self, resource_id: str) -> 'Label':
+        """Read-only: the text in one part of the app's screen."""
+        return Label(Screen(self.__adb, self.__package), resource_id)
+
+    def button(self, attr: LabelAttr, value: str) -> 'Button':
+        """The app's button with this label, wherever it is when pressed."""
+        return Button(self.__adb, Screen(self.__adb, self.__package), attr, value)
+
+    def texting(self) -> 'Texting':
+        """Opening the app at one number's thread."""
+        return Texting(self.__adb, self.__package)
+
+
+class Screen:
+    """What one app shows now, read-only."""
+
+    FILE = '/data/local/tmp/archive-thread.xml'
+
+    def __init__(self, adb: Adb, package: str) -> None:
+        self.__adb = adb
+        self.__package = package
+
+    def controls(self) -> list[Element]:
+        try:
+            self.__adb.output('uiautomator', 'dump', self.FILE)
+            shown = fromstring(self.__adb.output('cat', self.FILE))
+        finally:
+            self.__adb.output('rm', '-f', self.FILE)
+        return [n for n in shown.iter('node') if n.get('package') == self.__package]
+
+
+class Label:
+    """The text in one part of the screen, read-only."""
+
+    def __init__(self, screen: Screen, resource_id: str) -> None:
+        self.__screen = screen
+        self.__resource_id = resource_id
+
+    def text(self) -> str:
+        texts = [text for part in self.__screen.controls()
+                 if part.get('resource-id', '').split('/')[-1] == self.__resource_id
+                 for n in part.iter('node') if (text := n.get('text'))]
+        if len(texts) != 1:
+            raise Refused(f'{len(texts)} texts in {self.__resource_id}')
+        return texts[0]
+
+
+class Button:
+    """One button, found by its label each time: pressing it is all this can do."""
+
+    def __init__(self, adb: Adb, screen: Screen, attr: LabelAttr, value: str) -> None:
+        self.__adb = adb
+        self.__screen = screen
+        self.__attr = attr
+        self.__value = value
+
+    def press(self) -> None:
+        """
+        >>> Adb(_FakePhone().run).app(MESSAGES).button('text', 'Trash').press()
+        Traceback (most recent call last):
+          ...
+        archive_thread.Refused: 0 buttons labeled Trash
+        """
+        found = [n for n in self.__screen.controls() if n.get(self.__attr) == self.__value]
+        if len(found) != 1:
+            raise Refused(f'{len(found)} buttons labeled {self.__value}')
+        x1, y1, x2, y2 = map(int, re.findall(r'\d+', found[0].get('bounds', '')))
+        self.__adb.output('input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+
+
+class Texting:
+    """Opens one app at a number's thread. It writes nothing there."""
+
+    def __init__(self, adb: Adb, package: str) -> None:
+        self.__adb = adb
+        self.__package = package
+
+    def open(self, number: str) -> None:
+        if not re.fullmatch(r'\+?\d{3,15}', number):
+            raise Refused("the sender isn't a plain number")
+        self.__adb.output('am', 'start', '-a', 'android.intent.action.SENDTO',
+                          '-d', f'smsto:{number}', '-p', self.__package)
 
 
 class Archiver:
-    """Archives threads, and nothing else: its one public method is archive."""
+    """Archives threads. It refuses groups, and anyone shown by name: your contacts."""
 
-    def __init__(self, run, sleep):
-        self.__run = run
+    def __init__(self, display: Display, threads: Table, addresses: Table, texting: Texting,
+                 title: Label, more: Button, archive: Button, sleep: Sleep) -> None:
+        self.__display = display
+        self.__threads = threads
+        self.__addresses = addresses
+        self.__texting = texting
+        self.__title = title
+        self.__more = more
+        self.__archive = archive
         self.__sleep = sleep
 
-    def __shell(self, command):
-        done = self.__run(['adb', 'shell', command], capture_output=True, text=True, timeout=30)
-        if done.returncode:
-            raise Refused(f'adb: exit {done.returncode}')  # its output may quote a text
-        return done.stdout
+    def __is_archived(self, thread: int) -> bool:
+        return self.__threads.value(thread, 'archived') == '1'
 
-    def __field(self, thread, column):
-        out = self.__shell(f"content query --uri {THREADS} --projection {column} --where '_id={thread}'")
-        m = re.fullmatch(rf'Row: 0 {column}=([\d ]+)\n', out)
-        if not m:
-            raise Refused(f'no {column} for thread {thread}')
-        return m[1]
-
-    def __number(self, thread):
-        recipient = self.__field(thread, 'recipient_ids')
-        if ' ' in recipient:
-            raise Refused('a group')
-        out = self.__shell('content query --uri content://mms-sms/canonical-addresses')
-        m = re.search(rf'^Row: \d+ _id={recipient}, address=(\+?\d{{3,15}})$', out, re.M)
-        if not m:
-            raise Refused("the sender isn't a plain number")
-        return m[1]
-
-    def __screen(self):
-        return fromstring(self.__shell(f'uiautomator dump {DUMP} >/dev/null && cat {DUMP}; rm -f {DUMP}'))
-
-    def __tap(self, where):
-        x, y = where
-        self.__shell(f'input tap {x} {y}')
-        self.__sleep(2)
-
-    def archive(self, thread):
+    def archive(self, thread: int) -> Literal['archived', 'already archived']:
         """Archive the thread with this id; answer what happened."""
-        thread = int(thread)
-        if self.__field(thread, 'archived') == '1':
+        if self.__is_archived(thread):
             return 'already archived'
-        number = self.__number(thread)
-        if 'isKeyguardShowing=true' in self.__shell('dumpsys window'):
+        recipient = self.__threads.value(thread, 'recipient_ids')
+        if not recipient.isdecimal():
+            raise Refused('a group')
+        number = self.__addresses.value(int(recipient), 'address')
+        if self.__display.is_locked():
             raise Refused('the phone is locked')
-        self.__shell(f'am start -a android.intent.action.SENDTO -d smsto:{number} -p {MESSAGES}')
+        self.__texting.open(number)
         self.__sleep(3)
-        screen = self.__screen()
-        titles = [n.get('text') for bar in screen.iter('node')
-                  if bar.get('resource-id', '').endswith('top_app_bar_title_row')
-                  for n in bar.iter('node') if n.get('text')]
-        if len(titles) != 1 or re.search('[^-+() 0-9]', titles[0]) or digits(titles[0]) != digits(number):
+        if not same_number(self.__title.text(), number):
             raise Refused("the thread's title isn't its number")
-        self.__tap(the_one(screen, 'content-desc', 'More'))
-        self.__tap(the_one(self.__screen(), 'text', 'Archive'))
+        self.__more.press()
+        self.__sleep(2)
+        self.__archive.press()
         for _ in range(5):
-            if self.__field(thread, 'archived') == '1':
-                return 'archived'
             self.__sleep(1)
-        raise Refused("tapped Archive, but the flag didn't change")
+            if self.__is_archived(thread):
+                return 'archived'
+        raise Refused("pressed Archive, but the flag didn't change")
 
 
-def main(argv, run, sleep, stdout):
+def same_number(shown: str, number: str) -> bool:
+    """Is this title just the number, however it's punctuated?
+
+    >>> same_number('(555) 010-0199', '+15550100199'), same_number('Mom', '+15550100199')
+    (True, False)
+    """
+    return not re.search('[^-+() 0-9]', shown) and _digits(shown) == _digits(number)
+
+
+def _digits(text: str) -> str:
+    return re.sub(r'\D', '', text)[-10:]
+
+
+def main(argv: list[str], run: Run, sleep: Sleep, stdout: TextIO) -> None:
     if len(argv) != 2 or not re.fullmatch('[0-9]{1,9}', argv[1]):
         raise SystemExit('usage: archive_thread.py THREAD_ID')
+    thread = int(argv[1])
+
+    adb = Adb(run)
+    messages = adb.app(MESSAGES)
+    archiver = Archiver(
+        display=adb.display(),
+        threads=adb.table('content://mms-sms/conversations?simple=true', ['archived', 'recipient_ids']),
+        addresses=adb.table('content://mms-sms/canonical-addresses', ['address']),
+        texting=messages.texting(),
+        title=messages.label('top_app_bar_title_row'),
+        more=messages.button('content-desc', 'More'),
+        archive=messages.button('text', 'Archive'),
+        sleep=sleep)
     try:
-        result = Archiver(run, sleep).archive(argv[1])
+        result = archiver.archive(thread)
     except Refused as why:
-        raise SystemExit(f'{argv[1]}: not archived: {why}')
-    print(f'{argv[1]}: {result}', file=stdout)
+        raise SystemExit(f'{thread}: not archived: {why}')
+    print(f'{thread}: {result}', file=stdout)
 
 
-def _screen(*controls):
-    nodes = ''.join(f'<node package="{MESSAGES}" {attr}="{label}" bounds="{at}"/>'
-                    for attr, label, at in controls)
-    return f'<hierarchy>{nodes}</hierarchy>'
+def _methods(it: object) -> list[str]:
+    return [name for name in dir(it) if not name.startswith('_')]
 
 
 class _FakePhone:
@@ -155,39 +305,45 @@ class _FakePhone:
     7: not archived: the thread's title isn't its number []
     >>> refusal(title='(555) 010-0142')
     7: not archived: the thread's title isn't its number []
-    >>> refusal(title='(555) 010-0199', recipients='3 4')
+    >>> refusal(recipients='3 4')
     7: not archived: a group []
-    >>> refusal(title='(555) 010-0199', locked='true')
+    >>> refusal(locked='true')
     7: not archived: the phone is locked []
-    >>> refusal(title='(555) 010-0199', item='Unarchive')
-    7: not archived: 0 controls labeled Archive ['input tap 1006 220']
+    >>> refusal(item='Unarchive')
+    7: not archived: 0 buttons labeled Archive [('1006', '220')]
     """
 
-    def __init__(self, title, recipients='3', locked='false', item='Archive'):
+    def __init__(self, title: str = '(555) 010-0199', recipients: str = '3',
+                 locked: str = 'false', item: str = 'Archive') -> None:
         from io import StringIO
         self.stdout = StringIO()
-        self.taps = []
-        self.sleep = lambda _seconds: None
-        self.__recipients, self.__locked = recipients, locked
-        self.__chat = (f'<hierarchy><node resource-id="x/top_app_bar_title_row"><node text="{title}"/></node>'
-                       f'<node package="{MESSAGES}" content-desc="More" bounds="[975,189][1038,252]"/></hierarchy>')
-        self.__menu = _screen(('text', item, '[587,956][741,1018]'), ('text', 'Trash', '[587,1082][700,1144]'))
+        self.taps: list[tuple[str, ...]] = []
+        self.sleep: Sleep = lambda _seconds: None
+        self.__cells = {'recipient_ids': recipients, 'address': '+15550100199'}
+        self.__locked = locked
+        self.__chat = (f'<node package="{MESSAGES}" resource-id="x:id/top_app_bar_title_row"><node text="{title}"/></node>'
+                       f'<node package="{MESSAGES}" content-desc="More" bounds="[975,189][1038,252]"/>')
+        self.__menu = f'<node package="{MESSAGES}" text="{item}" bounds="[587,956][741,1018]"/>'
 
-    def run(self, argv, **_options):
-        from types import SimpleNamespace
-        command = argv[2]
-        if command.startswith('input'):
-            self.taps.append(command)
-        out = ('Row: 0 archived=%d\n' % (len(self.taps) == 2) if '--projection archived' in command else
-               f'Row: 0 recipient_ids={self.__recipients}\n' if 'recipient_ids' in command else
-               'Row: 0 _id=3, address=+15550100199\n' if 'canonical' in command else
-               f'isKeyguardShowing={self.__locked}' if 'dumpsys' in command else
-               (self.__menu if self.taps else self.__chat) if 'uiautomator' in command else '')
-        return SimpleNamespace(returncode=0, stdout=out)
+    def run(self, args: list[str], /, **_options: object) -> CompletedProcess[str]:
+        return CompletedProcess(args, 0, stdout=self.__shell(*split(args[2])))
+
+    def __shell(self, program: str, *args: str) -> str:
+        if program == 'input':
+            self.taps.append(args[1:])
+        if program == 'content':
+            column = args[args.index('--projection') + 1]
+            cells = {**self.__cells, 'archived': int(len(self.taps) == 2)}
+            return f'Row: 0 {"_id=3, " if column == "address" else ""}{column}={cells[column]}\n'
+        if program == 'dumpsys':
+            return f'isKeyguardShowing={self.__locked}'
+        if program == 'cat':
+            return f'<hierarchy>{self.__menu if self.taps else self.__chat}</hierarchy>'
+        return ''
 
 
 if __name__ == '__main__':
-    def _script_io():
+    def _script_io() -> None:
         from subprocess import run
         from sys import argv, stdout
         from time import sleep
