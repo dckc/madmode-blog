@@ -43,7 +43,7 @@ class Run(Protocol):
 class Adb:
     """A connection to the phone, with all that adb shell can do there.
 
-    Narrow, then fire: each method but output answers something that can do
+    Narrow, then fire: each method but output and dump answers something that can do
     less, and has no way back to this.
 
     >>> adb = Adb(_FakePhone().run)
@@ -60,6 +60,15 @@ class Adb:
         if done.returncode:
             raise Refused(f'{words[0]}: exit {done.returncode}')  # its output may quote a text
         return done.stdout
+
+    def dump(self) -> str:
+        """The controls on the screen as XML, then a status line.
+
+        It takes exec-out: over adb shell, only the status line comes back.
+        But exec-out doesn't pass on the exit status, so check the XML.
+        """
+        return self.__run(['adb', 'exec-out', 'uiautomator dump /dev/tty'],
+                          capture_output=True, text=True, timeout=30).stdout
 
     def display(self) -> 'Display':
         """Read-only: the state of the display."""
@@ -143,19 +152,21 @@ class App:
 class Screen:
     """What one app shows now, read-only."""
 
-    FILE = '/data/local/tmp/archive-thread.xml'
-
     def __init__(self, adb: Adb, package: str) -> None:
         self.__adb = adb
         self.__package = package
 
     def controls(self) -> list[Element]:
-        try:
-            self.__adb.output('uiautomator', 'dump', self.FILE)
-            shown = fromstring(self.__adb.output('cat', self.FILE))
-        finally:
-            self.__adb.output('rm', '-f', self.FILE)
-        return [n for n in shown.iter('node') if n.get('package') == self.__package]
+        """
+        >>> Screen(Adb(_FakePhone(dumps=False).run), MESSAGES).controls()
+        Traceback (most recent call last):
+          ...
+        archive_thread.Refused: can't read the screen
+        """
+        xml, end, _status = self.__adb.dump().rpartition('</hierarchy>')
+        if not end:
+            raise Refused("can't read the screen")
+        return [n for n in fromstring(xml + end).iter('node') if n.get('package') == self.__package]
 
 
 class Label:
@@ -314,19 +325,25 @@ class _FakePhone:
     """
 
     def __init__(self, title: str = '(555) 010-0199', recipients: str = '3',
-                 locked: str = 'false', item: str = 'Archive') -> None:
+                 locked: str = 'false', item: str = 'Archive', dumps: bool = True) -> None:
         from io import StringIO
         self.stdout = StringIO()
         self.taps: list[tuple[str, ...]] = []
         self.sleep: Sleep = lambda _seconds: None
         self.__cells = {'recipient_ids': recipients, 'address': '+15550100199'}
         self.__locked = locked
+        self.__dumps = dumps
         self.__chat = (f'<node package="{MESSAGES}" resource-id="x:id/top_app_bar_title_row"><node text="{title}"/></node>'
                        f'<node package="{MESSAGES}" content-desc="More" bounds="[975,189][1038,252]"/>')
         self.__menu = f'<node package="{MESSAGES}" text="{item}" bounds="[587,956][741,1018]"/>'
 
     def run(self, args: list[str], /, **_options: object) -> CompletedProcess[str]:
-        return CompletedProcess(args, 0, stdout=self.__shell(*split(args[2])))
+        out = self.__dump() if args[1] == 'exec-out' else self.__shell(*split(args[2]))
+        return CompletedProcess(args, 0, stdout=out)
+
+    def __dump(self) -> str:
+        xml = f'<hierarchy>{self.__menu if self.taps else self.__chat}</hierarchy>'
+        return f'{xml if self.__dumps else ""}UI hierchary dumped to: /dev/tty\n'
 
     def __shell(self, program: str, *args: str) -> str:
         if program == 'input':
@@ -337,8 +354,6 @@ class _FakePhone:
             return f'Row: 0 {"_id=3, " if column == "address" else ""}{column}={cells[column]}\n'
         if program == 'dumpsys':
             return f'isKeyguardShowing={self.__locked}'
-        if program == 'cat':
-            return f'<hierarchy>{self.__menu if self.taps else self.__chat}</hierarchy>'
         return ''
 
 
